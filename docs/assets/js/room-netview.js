@@ -1,0 +1,152 @@
+// Сетевой слой студии: схема подключений, свойства устройств и поле сигнала.
+(function (root) {
+  "use strict";
+
+  const types = {
+    router: ["Роутер", "M3 16h18v5H3zM6 16V9m12 7V9m-9 9.5h.01m3 0h.01M8 6a6 6 0 0 1 8 0m-6 2a3 3 0 0 1 4 0"],
+    ap: ["Точка доступа", "M3 9a13 13 0 0 1 18 0M6 12.5a8.6 8.6 0 0 1 12 0m-9 3.2a4.3 4.3 0 0 1 6 0m-3 3h.01"],
+    switch: ["Коммутатор", "M3 6h18v12H3zM6.5 10h2.5v3h-2.5zm4.25 0h2.5v3h-2.5zM15 10h2.5v3H15z"]
+  };
+  const esc = value => String(value ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"})[c]);
+  const name = d => d.name || types[d.type][0];
+  const selectedId = selected => typeof selected === "object" ? selected?.id : selected;
+  const formatLength = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
+  const glyph = type => `<path d="${types[type][1]}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const icon = type => `<svg class="rs-net-icon rs-net-${type}" width="27" height="27" viewBox="-4 -4 32 32" aria-hidden="true">${glyph(type)}</svg>`;
+  let cache;
+
+  function compact(text) {
+    const chars = Array.from(text);
+    return esc(chars.length > 16 ? chars.slice(0, 15).join("") + "…" : text);
+  }
+
+  function cable(d, p, up, X, Y, active) {
+    const x = X(p.x), y = Y(p.y), u = X(up.x), v = Y(up.y);
+    const length = formatLength.format(Math.hypot(p.x - up.x, p.y - up.y) / 100);
+    const dx = x - u, dy = y - v, span = Math.hypot(dx, dy);
+    const turn = dx < 0 ? -1 : 1, offset = span < 45 ? 24 : 9;
+    const lx = (x + u) / 2 + turn * dy / (span || 1) * offset;
+    const ly = (y + v) / 2 - (span ? turn * dx / span * offset : 23);
+    const line = `x1="${u}" y1="${v}" x2="${x}" y2="${y}"`;
+    return `<g class="rs-net-cable rs-net-${d.type}${active ? " rs-net-active" : ""}" pointer-events="none"><line class="rs-net-cable-halo" ${line}/><line class="rs-net-cable-wire" ${line}/><text x="${lx}" y="${ly}">${length} м</text></g>`;
+  }
+
+  function device(d, p, X, Y, active) {
+    return `<g class="rs-net-node rs-net-${d.type}${active ? " rs-net-active" : ""}" data-device="${esc(d.id)}" transform="translate(${X(p.x)} ${Y(p.y)})" pointer-events="none">
+      <title>${esc(types[d.type][0])} · ${esc(name(d))}</title>
+      ${active ? '<rect class="rs-net-ring" x="-18" y="-18" width="36" height="36" rx="12"/>' : ""}
+      <rect class="rs-net-body" x="-14" y="-14" width="28" height="28" rx="9"/>
+      <g transform="translate(-10 -10) scale(.833333)">${glyph(d.type)}</g>
+      <text y="25">${compact(name(d))}</text>
+      <rect class="rs-net-hit" x="-19" y="-19" width="38" height="38" rx="10" fill="transparent" pointer-events="all"/>
+    </g>`;
+  }
+
+  function devices(s, X, Y, selected) {
+    const list = s.network || [], net = root.RoomNetwork, id = selectedId(selected);
+    if (!list.length) return "";
+    const points = new Map(list.map(d => [d.id, net.point(s, d)]));
+    const entry = list.some(d => d.uplink === "entry") ? root.RoomModel.entry(s) : null;
+    const links = [], nodes = [];
+    let active = "";
+    for (const d of list) {
+      const p = points.get(d.id), up = d.uplink === "entry" ? entry : points.get(d.uplink);
+      if (!p) continue;
+      if (up) links.push(cable(d, p, up, X, Y, d.id === id || d.uplink === id));
+      const node = device(d, p, X, Y, d.id === id);
+      if (d.id === id) active = node;
+      else nodes.push(node);
+    }
+    const inlet = entry ? `<g class="rs-net-entry" transform="translate(${X(entry.x)} ${Y(entry.y)})" pointer-events="none">
+      <title>Ввод провайдера</title><circle r="8"/><path d="M-4 0h7M0-3l3 3-3 3"/><text y="18">Ввод</text></g>` : "";
+    return links.join("") + inlet + nodes.join("") + active;
+  }
+
+  const fallbackRSSI = [[-40, "#006837", "≥ −40"], [-50, "#1a9850", "−50…−40"], [-60, "#66bd63", "−60…−50"],
+    [-67, "#a6d96a", "−67…−60"], [-72, "#fee08b", "−72…−67"], [-80, "#fc8d59", "−80…−72"], [-Infinity, "#d73027", "< −80"]];
+  const signalScale = () => root.NetPlan?.RSSI || fallbackRSSI;
+
+  function heatPaths(plan, view) {
+    const scale = signalScale(), paths = new Map(scale.map(([, color]) => [color, []]));
+    const boxes = plan.rooms.flatMap(([, , rects]) => rects);
+    const half = view.step / 2;
+    const cm = n => Number((n * 100).toFixed(2));
+    for (const [x, y, level] of view.pts) {
+      const box = boxes.find(([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom);
+      const band = scale.find(([threshold]) => level >= threshold);
+      if (!box || !band) continue;
+      const [left, top, right, bottom] = box;
+      const x0 = Math.max(left, x - half), y0 = Math.max(top, y - half);
+      // У последнего центра может остаться узкая полоса до стены.
+      const x1 = x + view.step >= right - .001 ? right : x + half;
+      const y1 = y + view.step >= bottom - .001 ? bottom : y + half;
+      paths.get(band[1]).push(`M${cm(x0)} ${cm(y0)}H${cm(x1)}V${cm(y1)}H${cm(x0)}Z`);
+    }
+    return Array.from(paths, ([color, path]) => path.length ? `<path fill="${color}" d="${path.join("")}"/>` : "").join("");
+  }
+
+  function heat(s, X, Y, k, opts) {
+    const eng = opts?.eng, plans = opts?.plans, fields = opts?.form?.elements;
+    if (!eng?.preview) throw Error("Карта покрытия недоступна.");
+    const points = (s.network || []).filter(d => d.type === "router" || d.type === "ap")
+      .map(d => root.RoomNetwork.point(s, d)).filter(Boolean);
+    if (!points.length) throw Error("Для карты покрытия добавьте роутер или точку доступа.");
+
+    const bounds = root.RoomModel.limits(s.rooms);
+    const aps = points.map(p => [(p.x - bounds.x) / 100, (p.y - bounds.y) / 100]);
+    const constr = fields?.constr?.value || "", loss = Number(fields?.L_W1?.value);
+    const L_W1 = loss >= 1 && loss <= 40 ? loss : null;
+    const key = JSON.stringify([s.rooms, s.openings, s.materials, aps, constr, L_W1]);
+    if (!cache || cache.key !== key || cache.eng !== eng || cache.plans !== plans) {
+      const plan = root.RoomModel.toPlan(s, opts);
+      const view = eng.preview({ plan, cls: plan.cls, constr, L_W1 }, aps);
+      if (!view?.pts?.length || !(view.step > 0)) throw Error("Для этого плана не удалось построить карту покрытия.");
+      const paths = heatPaths(plan, view);
+      if (!paths) throw Error("Для этого плана не удалось построить карту покрытия.");
+      cache = { key, eng, plans, paths };
+    }
+    return `<g class="rs-net-heat" pointer-events="none" opacity=".61" shape-rendering="crispEdges" transform="translate(${X(bounds.x)} ${Y(bounds.y)}) scale(${k})">${cache.paths}</g>`;
+  }
+
+  function legend() {
+    const bars = signalScale().slice().reverse().map(([, color, label]) =>
+      `<span style="background:${color}" title="${esc(label)} дБм"></span>`).join("");
+    return `<div class="rs-net-legend"><strong>Сигнал 5 ГГц, дБм</strong><div class="rs-net-scale">${bars}</div><div class="rs-net-ticks"><span>&lt; −80</span><span>−67</span><span>≥ −40</span></div></div>`;
+  }
+
+  function warningList(s) {
+    const warnings = root.RoomNetwork.warnings(s);
+    return warnings.length ? `<details class="rs-net-warnings"><summary>Предупреждения · ${warnings.length}</summary><ul>${warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></details>` : "";
+  }
+
+  function option(value, text, selected) {
+    return `<option value="${esc(value)}"${value === selected ? " selected" : ""}>${esc(text)}</option>`;
+  }
+
+  function uplinkOptions(list, d) {
+    const current = d.uplink || "", blocked = new Set([d.id]);
+    for (const id of blocked) for (const item of list) if (item.uplink === id) blocked.add(item.id);
+    return option("", "Без подключения", current) + option("entry", "Ввод провайдера", current) +
+      list.filter(item => !blocked.has(item.id)).map(item => option(item.id, name(item), current)).join("");
+  }
+
+  function inspector(s, selected, coverage) {
+    const list = s.network || [], d = list.find(item => item.id === selectedId(selected));
+    const warnings = warningList(s);
+    if (d) {
+      const room = s.rooms.find(r => r.id === d.roomId);
+      return `<h3 class="rs-net-heading">${icon(d.type)}<span>${types[d.type][0]}${room ? `<small>${esc(room.name)}</small>` : ""}</span><button type="button" class="rs-net-clear" data-a="none" title="Снять выделение" aria-label="Снять выделение">×</button></h3>
+        <label>Название<input data-net-field="name" maxlength="40" value="${esc(name(d))}"></label>
+        <label>Подключение (uplink)<select data-net-field="uplink">${uplinkOptions(list, d)}</select></label>
+        <div class="rs-row rs-net-numbers"><label>Порты<input data-net-field="ports" type="number" min="1" max="64" step="1" value="${esc(d.ports)}"></label>
+        <label>PoE, Вт<input data-net-field="poe" type="number" min="0" max="1000" step="any" value="${esc(d.poe)}"></label></div>
+        <button type="button" class="rs-red rs-net-remove" data-a="del">Удалить устройство</button>${coverage ? legend() : ""}${warnings}`;
+    }
+    const rows = list.map(item => `<button type="button" data-device-pick="${esc(item.id)}">${icon(item.type)}<span>${esc(name(item))}<small>${types[item.type][0]}</small></span></button>`).join("");
+    return `<h3 class="rs-net-heading">Устройства${list.length ? `<small>${list.length}</small>` : ""}</h3>
+      ${list.length ? `<div class="rs-net-list">${rows}</div>` : '<div class="rs-net-tip">Выберите тип устройства и нажмите на план.</div>'}
+      ${coverage ? legend() : ""}${warnings}`;
+  }
+
+  root.RoomNetView = { devices, heat, inspector };
+})(globalThis);

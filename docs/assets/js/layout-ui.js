@@ -30,7 +30,7 @@
     const PLD = opts.plans, fe = opts.form, F = (n) => fe.elements[n];
     LA.init(PLD);
     const S = { pl: null, base: null, open: false, view: "start", tab: "rooms", sel: null, scope: "one", nt: "W2", nd: true, draw: false, more: false,
-      hist: [], fut: [], drag: null, z: 1, cx: 0, cy: 0, k: 1, note: "", knote: "", undo: null, changed: false, ptr: new Map(),
+      cut: null, folded: false, hist: [], fut: [], drag: null, z: 1, cx: 0, cy: 0, k: 1, note: "", knote: "", undo: null, changed: false, ptr: new Map(),
       img: null, bgOn: true, bgOp: 1, shape: "rect", grid: 0.5, gridOn: true };   // img — картинка-подложка { src, iw, ih } (только в браузере, см. layout-img.js)
     const custom = () => !!S.pl && (!S.base || !LA.same(S.pl, S.base));
     const areaNow = () => { const v = num(F("area").value); return v !== null && v >= 15 && v <= 300 ? v : null; };
@@ -59,7 +59,7 @@
           `${F("cls").value ? "" : " — выбран автоматически по A2 и A3"}. Свою квартиру можно собрать в конструкторе.</p>`); }
       const er = own ? LA.check(S.pl).err : [];
       if (er.length) h.push(`<p class="nc-err">Планировку нужно исправить: ${er.map(esc).join("; ")}.</p>`);
-      h.push(`<p class="nc-lay-acts">${FB("open", own ? "Открыть конструктор" : "Изменить планировку", ' data-main="1"')}` +
+      h.push(`<p class="nc-lay-acts">${FB("open", "Изменить планировку", ' data-main="1"') + FB("choose", "Другой план")}` +
         `${own ? FB("reset", "Сбросить к типовому") + FB("save", "Сохранить в файл") : ""}${FB("load", "Загрузить из файла")}</p></div></div>`);
       if (S.undo && !S.open) h.push(`<p class="nc-lay-warn">${esc(S.undo.why)} ${FB("restore", "Вернуть")}</p>`);
       if (S.note && !S.open) h.push(`<p class="nc-note">${esc(S.note)}</p>`);
@@ -72,9 +72,21 @@
     // ------------------------------------------------------------ состояние и действия
     function save() { try { if (custom()) localStorage.setItem(KEY, JSON.stringify({ v: 1, saved: new Date().toISOString(), plan: S.pl })); else localStorage.removeItem(KEY); } catch (e) { /* хранилище недоступно */ } }
     function changed() { S.changed = true; save(); render(); if (opts.onChange) opts.onChange(); }
+    function restoreHistory(pl) {
+      S.cut = null; S.draw = false; S.pl = pl; S.sel = null; S.knote = "";
+      if (!custom() && S.originalFields) {
+        F("cls").value = S.originalFields.cls;
+        F("area").value = S.originalFields.area;
+      } else {
+        F("cls").value = pl.cls;
+        F("area").value = String(r2(pl.W * pl.H));
+      }
+      changed();
+    }
     function commit(np, sel) {
+      if (!custom()) S.originalFields = {cls:F("cls").value,area:F("area").value};
       S.hist.push(S.pl); if (S.hist.length > 80) S.hist.shift(); S.fut = [];
-      S.pl = np; if (sel !== undefined) S.sel = sel;
+      S.cut = null; S.pl = np; if (sel !== undefined) S.sel = sel;
       if (custom()) { F("cls").value = S.pl.cls; if (!areaNow()) F("area").value = String(r2(S.pl.W * S.pl.H)); }
       S.note = ""; S.knote = ""; S.undo = null; changed();
     }
@@ -83,16 +95,16 @@
     function adopt(pl, why) {   // своя планировка из хранилища или файла
       const p = LA.validatePlan(pl);
       if (!NE.PLAN_OF[p.cls]) p.cls = curCls();
-      S.hist.push(S.pl); S.fut = []; S.pl = p; S.base = p.base && PLD.plans[p.base] ? LA.fromTemplate(PLD, p.cls, p.W * p.H) : null; S.sel = null;
+      S.hist = []; S.fut = []; S.originalFields = null; S.pl = p; S.base = p.base && PLD.plans[p.base] ? LA.fromTemplate(PLD, p.cls, p.W * p.H) : null; S.sel = null;
       F("cls").value = p.cls; F("area").value = String(r2(p.W * p.H)); S.note = why; S.knote = why; S.undo = null;
     }
     function drop(why) {   // своя планировка заменена: можно вернуть
       if (!custom()) return;
-      S.undo = { pl: S.pl, why }; S.pl = null; S.base = null; S.hist = []; S.fut = []; S.sel = null; S.note = "";
+      S.undo = { pl: S.pl, why }; S.pl = null; S.base = null; S.originalFields = null; S.hist = []; S.fut = []; S.sel = null; S.note = "";
     }
     const download = (obj, name) => { const u = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: "application/json" })), a = document.createElement("a"); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); };
     const bare = (p) => { const c = clone(p); delete c.bg; return c; };   // без привязки картинки: в расчёт и в файл
-    const saveFile = () => { if (custom()) download({ netcalc_plan: 1, saved: new Date().toISOString(), plan: bare(S.pl) }, `planirovka_${S.pl.base || "svoya"}.json`); };
+    const saveFile = () => { if (S.pl) download({ netcalc_plan: 1, saved: new Date().toISOString(), plan: bare(S.pl) }, `planirovka_${S.pl.base || "svoya"}.json`); };
 
     // ------------------------------------------------------------ конструктор: окно поверх страницы
     function openK(view) {
@@ -102,7 +114,8 @@
         K.setAttribute("role", "dialog"); K.setAttribute("aria-modal", "true"); K.setAttribute("aria-label", "Планировщик квартиры");
         document.body.appendChild(K); bindK();
       }
-      S.open = true; S.view = view || (custom() ? "edit" : "start"); S.sel = null; S.draw = false; S.more = false; S.z = 1; S.knote = S.note || "";
+      if (!S.pl) template(curCls(), areaNow());
+      S.open = true; S.view = view || "edit"; S.tab = "rooms"; S.cut = null; S.folded = false; S.sel = null; S.draw = false; S.more = false; S.z = 1; S.knote = S.note || "";
       document.documentElement.classList.add("kq-lock");
       inertState = [...document.body.children].filter((el) => el !== K).map((el) => [el, el.inert]);
       for (const [el] of inertState) el.inert = true;
@@ -129,16 +142,35 @@
       const p = S.pl; if (!p) return "";
       const c = LA.check(p), sum = p.rooms.reduce((s, r) => s + r[2].reduce((t, x) => t + area(x), 0), 0);
       if (c.err.length) return `<span class="kq-bad">⚠ ${esc(c.err[0])}${c.err.length > 1 ? ` и ещё ${c.err.length - 1}` : ""}</span>`;
-      return `Помещения: ${fm(sum, 1)} из ${fm(p.W * p.H, 1)} м² · без наложений${c.warn.length ? ` · <span class="kq-warn">предупреждений: ${c.warn.length}</span>` : ""}`;
+      return `${fm(sum, 1)} м² · помещений ${p.rooms.length}${c.warn.length ? ` · <span class="kq-warn">замечаний ${c.warn.length}</span>` : ""}`;
     }
     function topHtml() {
       const editing = S.view === "edit";
-      return `<div class="kq-top"><div class="kq-brand"><b class="kq-title">Планировщик<span class="kq-t"> квартиры</span></b>${S.pl ? `<span class="kq-project">${esc(S.pl.base || S.pl.title || "Своя планировка")}</span>` : ""}</div>` +
+      return `<header class="kq-top"><div class="kq-brand"><b class="kq-title">План квартиры</b></div>` +
         `<span class="kq-stat" role="status" aria-live="polite"></span><span class="kq-tools">` +
-        (editing ? B("undo", IC.undo, ' title="Отменить (Ctrl+Z)" aria-label="Отменить"') + B("redo", IC.redo, ' title="Повторить (Ctrl+Y)" aria-label="Повторить"') : "") +
-        B("restart", "Новый проект") + B("ksave", "Сохранить", custom() ? "" : " disabled") + B("more", "⋯", ' aria-haspopup="true" aria-label="Ещё"') + B("done", "Готово", ' data-main="1"') +
-        `</span><div class="kq-menu" hidden>${B("kload", "Открыть JSON")}${B("img", "По картинке")}${B("auto", "Расставить узлы по правилам")}` +
-        `<span class="kq-menu-sep"></span>${B("exsvg", "Экспорт SVG")}${B("expng", "Экспорт PNG")}${B("expdf", "Печать / PDF")}</div></div>`;
+        (editing ? B("undo", IC.undo, ' title="Отменить (Ctrl+Z)" aria-label="Отменить"') + B("redo", IC.redo, ' title="Повторить (Ctrl+Y)" aria-label="Повторить"') +
+          B("restart", "Другой план") + B("ksave", "Скачать JSON") : B("back", "К плану")) +
+        B("more", "•••", ' aria-label="Файлы и экспорт"') + B("done", "Готово", ' data-main="1"') +
+        `</span><div class="kq-menu" hidden>${B("restart", "Другой план") + B("ksave", "Скачать JSON") + B("kload", "Открыть JSON") + B("img", "По картинке")}` +
+        (editing ? `<span class="kq-menu-sep"></span>${B("exsvg", "Скачать SVG")}${B("expng", "Скачать PNG")}${B("expdf", "Печать / PDF")}` : "") + `</div></header>`;
+    }
+    const toolIcons = {
+      select: ic("M4 3l16 9-7 1-3 7z"), room: ic("M4 20V4h16v16H4m8-12v8m-4-4h8"),
+      wall: ic("M3 5h18v14H3zM3 12h18M8 5v7m8 0v7"),
+      door: ic("M4 20V4h2m12 16h3M4 20h3M6 4a16 16 0 0 1 12 16"),
+      window: ic("M3 4h18v16H3zM12 4v16M3 9h18"),
+      net: ic("M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8 17a6 6 0 0 1 8 0M12 20h.1")
+    };
+    function railHtml() {
+      const active = S.tab === "rooms" ? (S.draw ? "room" : "select") : S.tab === "openings" ? S.openTool : S.tab === "walls" ? "wall" : "net";
+      return [["select","Выбор"],["room","Комната"],["wall","Стена"],["door","Дверь"],["window","Окно"],["net","Сеть"]].map(([id,name]) =>
+        `<button type="button" class="kq-tab" data-act="tool" data-t="${id}" aria-pressed="${active === id}">${toolIcons[id]}<span>${name}</span></button>`).join("");
+    }
+    function chooseTool(tool) {
+      S.draw = tool === "room"; S.cut = null; S.scope = "one"; S.sel = null; S.knote = ""; S.folded = false;
+      if (tool === "door" || tool === "window") { S.tab = "openings"; S.openTool = tool; }
+      else S.tab = tool === "wall" ? "walls" : tool === "net" ? "net" : "rooms";
+      paint();
     }
     function paint() {   // перерисовка окна: каркас — при смене вида, дальше — части
       if (!K) return;
@@ -147,19 +179,29 @@
         const zoom = `<div class="kq-zoom">${B("zin", "+", ' aria-label="Крупнее"')}${B("zout", "−", ' aria-label="Мельче"')}${B("zfit", IC.fit, ' aria-label="Целиком"')}</div>`;
         const bottom = `<div class="kq-bottom"><button type="button" class="kq-grid-b" data-act="grid" aria-pressed="${S.gridOn}">Сетка</button>` +
           `<label class="kq-grid-step">шаг <select class="kq-gridstep" aria-label="Шаг сетки">${[0.25, 0.5, 1].map((v) => `<option value="${v}"${v === S.grid ? " selected" : ""}>${fm(v)} м</option>`).join("")}</select></label>` +
-          `<span class="kq-snap">привязка 5 см</span><span class="kq-scale"></span></div>`;
+          `<span class="kq-snap">Шаг 5 см</span><span class="kq-scale"></span>${zoom}</div>`;
         const stage = (label) => `<div class="kq-stage"><div class="kq-stagebar"><span class="kq-mode">${esc(label)}</span><div class="kq-selbar" aria-label="Действия с выбранным объектом"></div></div>` +
-          `<div class="kq-cv" tabindex="0" role="group" aria-label="План квартиры. Выберите объект; стрелки перемещают выбранное сетевое устройство"></div><p class="kq-hint"></p>${zoom}${bottom}</div>`;
-        const tool = (t, n, ic) => `<button type="button" role="tab" class="kq-tab" data-act="tab" data-t="${t}" aria-selected="${S.tab === t}"><span class="kq-tab-ic">${ic}</span><span>${n}</span></button>`;
-        const rail = `<nav class="kq-rail" role="tablist" aria-label="Инструменты"><div class="kq-rail-title">Планировка</div>` +
-          tool("rooms", "Комнаты", "▦") + tool("walls", "Стены", "┃") + tool("openings", "Проёмы", "◉") +
-          `<div class="kq-rail-title">Оборудование</div>` + tool("net", "Сеть", "⌁") + `</nav>`;
+          `<div class="kq-cv" tabindex="0" role="group" aria-label="План квартиры. Выберите объект; стрелки перемещают выбранное сетевое устройство"></div><p class="kq-hint"></p>${bottom}</div>`;
+        const rail = `<nav class="kq-rail" aria-label="Инструменты"></nav>`;
+        const panel = `${B("fold","Свернуть свойства",' aria-controls="kq-properties" aria-expanded="true"')}<aside id="kq-properties" class="kq-side"></aside>`;
         K.innerHTML = topHtml() + (S.view === "start" ? `<div class="kq-start"></div>` : X.views[S.view] ?
-          `<div class="kq-workspace kq-single"><div class="kq-main">${stage(X.views[S.view].label || "Рисунок")}<aside class="kq-side"></aside></div></div>` :
-          `<div class="kq-workspace">${rail}<div class="kq-main">${stage((X.tab[S.tab] && X.tab[S.tab].label) || (X.tabs.find(([t]) => t === S.tab) || [])[1] || "План")}<aside class="kq-side"></aside></div></div>`);
+          `<div class="kq-workspace kq-single"><div class="kq-main">${stage(X.views[S.view].label || "Рисунок")}${panel}</div></div>` :
+          `<div class="kq-workspace">${rail}<div class="kq-main">${stage((X.tab[S.tab] && X.tab[S.tab].label) || (X.tabs.find(([t]) => t === S.tab) || [])[1] || "План")}${panel}</div></div>`);
         S.built = S.view + S.tab;
       }
+      const rail = $k(".kq-rail"); if (rail) rail.innerHTML = railHtml();
+      const fold = $k('[data-act="fold"]');
+      if (fold) {
+        fold.textContent = S.folded ? "Показать свойства ↑" : "Свернуть свойства ↓";
+        fold.setAttribute("aria-expanded", String(!S.folded));
+        K.classList.toggle("kq-folded", S.folded);
+      }
       $k(".kq-stat").innerHTML = stat();
+      const mode = $k(".kq-mode");
+      if (mode && S.view==="edit") mode.textContent = S.cut ? "Новая стена" : S.draw ? "Новая комната" :
+        S.sel?.k === "piece" ? "Стена" : S.sel?.k === "window" ? "Окно" :
+        S.tab === "rooms" ? "Планировка" : S.tab === "openings" ? (S.openTool==="door" ? "Дверь" : "Окно") :
+        S.tab === "walls" ? "Стена" : "Сеть";
       const sb = $k(".kq-selbar"); if (sb) sb.innerHTML = selectionBar();
       const m = $k(".kq-menu"); m.hidden = !S.more; const mb = $k('[data-act="more"]'); if (mb) mb.setAttribute("aria-expanded", String(S.more));
       if (S.view === "start") { $k(".kq-start").innerHTML = startHtml(); }
@@ -168,6 +210,9 @@
         $k('[data-act="undo"]').disabled = !S.hist.length; $k('[data-act="redo"]').disabled = !S.fut.length;
         stage(); const sd = $k(".kq-side"); sd.innerHTML = sideHtml(); sd.scrollTop = st;
       }
+      const context = [S.view,S.tab,S.sel?.k,S.sel?.ri,S.sel?.wi,S.sel?.id,S.draw,!!S.cut].join("/");
+      if (context !== S.lastContext && $k(".kq-side")) $k(".kq-side").scrollTop = 0;
+      S.lastContext = context;
       if (key) { const el = K.querySelector(key); if (el) el.focus({ preventScroll: true }); }
     }
     function focusKey(el) {
@@ -181,7 +226,8 @@
       const close = B("unsel", "×", ' aria-label="Снять выделение"');
       if (S.sel.k === "room" && S.sel.ri < S.pl.rooms.length) {
         const n = S.pl.rooms[S.sel.ri][0];
-        return `<b>${esc(n)}</b>${B("split", "│", ' data-dir="v" aria-label="Разделить вертикальной стеной" title="Разделить вертикально"')}${B("split", "─", ' data-dir="h" aria-label="Разделить горизонтальной стеной" title="Разделить горизонтально"')}${close}`;
+        return S.cut ? `<b>Перегородка</b>${B("applyCut","Поставить",' data-main="1"')}${B("cancelCut","Отмена")}` :
+          `<b>${esc(n)}</b>${B("cut","Разделить")}${close}`;
       }
       if (S.sel.k === "piece") {
         const pc = selPiece(S.pl);
@@ -280,7 +326,7 @@
       }
       if (p.door && p.door.length === 2) out.push(`<line x1="${cm(p.door[0][0])}" y1="${cm(p.door[0][1])}" x2="${cm(p.door[1][0])}" y2="${cm(p.door[1][1])}" stroke="#e65100" stroke-width="${Math.max(12, px(5))}"/>`);
       bad.forEach((i) => { for (const r of p.rooms[i][2]) out.push(`<rect x="${cm(r[0])}" y="${cm(r[1])}" width="${cm(r[2]) - cm(r[0])}" height="${cm(r[3]) - cm(r[1])}" fill="none" stroke="#d50000" stroke-width="${px(3)}" stroke-dasharray="${px(6)} ${px(4)}"/>`); });
-      if (S.tab === "walls") {
+      if (S.tab === "walls" || S.sel?.k === "piece") {
         const pc = selPiece(p);
         if (pc) {
           for (const x of scopeList(p, pc)) { const l = mkW(x.o, x.c, x.a, x.b); out.push(`<line class="kq-edit-only" x1="${cm(l[0])}" y1="${cm(l[1])}" x2="${cm(l[2])}" y2="${cm(l[3])}" stroke="#ff6d00" stroke-opacity=".35" stroke-width="${px(12)}" stroke-linecap="round"/>`); }
@@ -295,10 +341,17 @@
       }
       p.rooms.forEach(([n, , rs]) => {
         const r = big(rs), a = rs.reduce((s, x) => s + area(x), 0), x = cm((r[0] + r[2]) / 2), y = cm((r[1] + r[3]) / 2);
-        out.push(`<text x="${x}" y="${y - fs * 0.55}" class="kq-room">${esc(n)}</text><text x="${x}" y="${y + fs * 0.6}" class="kq-area">${fm(a, 1)} м²</text>`);
+        const space = (r[2] - r[0])*100*S.k, height = (r[3]-r[1])*100*S.k;
+        const maxChars = Math.floor((space - 10)/(fs*S.k*0.62));
+        const name = n.length <= maxChars ? n : n.slice(0, Math.max(1, maxChars - 1)) + "…";
+        if (height >= 18 && maxChars >= 3) {
+          const both = height >= 40 && space >= 57;
+          out.push(`<text x="${x}" y="${both ? y-fs*0.55 : y}" class="kq-room">${esc(name)}</text>`);
+          if (both) out.push(`<text x="${x}" y="${y+fs*0.6}" class="kq-area">${fm(a,1)} м²</text>`);
+        }
       });
       const P = p.pos;
-      if (P) {
+      if (P && S.tab === "net") {
         const rr = Math.max(14, px(7));
         out.push(`<g class="kq-pos"><rect x="${cm(P.entry[0]) - rr * 0.8}" y="${cm(P.entry[1]) - rr * 0.8}" width="${rr * 1.6}" height="${rr * 1.6}" fill="#fff" stroke="#e65100" stroke-width="${rr / 4}"/>`);
         [P.center].concat(P.sat).forEach((c, i) => {
@@ -308,7 +361,11 @@
         });
         out.push("</g>");
       }
-      if (selR >= 0 && !S.draw) for (const e of LA.roomEdges(p, selR)) {   // кружки
+      if (S.cut) {
+        const {line: [a,b,c,e]} = S.cut.preview;
+        out.push(`<line class="kq-edit-only" x1="${cm(a)}" y1="${cm(b)}" x2="${cm(c)}" y2="${cm(e)}" stroke="#284dcc" stroke-width="${px(4)}" stroke-dasharray="${px(8)} ${px(4)}"/>`);
+      }
+      if (selR >= 0 && !S.draw && !S.cut) for (const e of LA.roomEdges(p, selR)) {   // кружки
         const m = (e.lo + e.hi) / 2, [hx, hy] = e.o === "v" ? [e.c, m] : [m, e.c], R = px(15), on = d && d.kind === "edge" && d.e.o === e.o && eq(d.e.lo, e.lo) && eq(d.e.hi, e.hi);
         out.push(`<circle class="kq-edit-only" cx="${cm(hx)}" cy="${cm(hy)}" r="${R}" fill="${on ? "#e65100" : "#ff6d00"}" stroke="#fff" stroke-width="${px(3)}"/><text class="kq-hd kq-edit-only" x="${cm(hx)}" y="${cm(hy)}" style="font-size:${px(17)}px">${e.o === "v" ? "↔" : "↕"}</text>`);
       }
@@ -327,25 +384,30 @@
       cv.innerHTML = out.join("");
       cv.setAttribute("aria-label", `План: ${fm(p.W)} × ${fm(p.H)} м, помещений — ${p.rooms.length}`);
       cv.classList.toggle("kq-drawing", !!S.draw);
-      const scale = $k(".kq-scale"); if (scale) scale.textContent = `1 м = ${Math.round(S.k * 100)} px`;
+      const scale = $k(".kq-scale"); if (scale) scale.textContent = `${Math.round(S.z * 100)}%`;
       const gb = $k('[data-act="grid"]'); if (gb) gb.setAttribute("aria-pressed", String(S.gridOn));
       const grid = $k(".kq-gridstep"); if (grid) grid.value = String(S.grid);
       if (!light) $k(".kq-hint").textContent = hint();
     }
     function hint() {
+      if (S.cut) return "Укажите положение на плане или введите отступ. Нажмите «Поставить».";
       const v = X.views[S.view] || X.tab[S.tab]; if (v && v.hint) return v.hint();
-      if (S.tab === "walls") return S.sel ? "Выберите тип в панели — для этого участка или сразу для группы." : "Нажмите на стену или пунктир между комнатами.";
+      if (S.sel?.k === "window") return "Потяните окно вдоль стены или задайте ширину в свойствах.";
+      if (S.tab === "walls" || S.sel?.k === "piece") return S.sel ? "Перетащите стену поперёк или выберите материал в свойствах." : "Нажмите внутри комнаты для новой стены или на стену для смены материала.";
       if (S.draw) return "Проведите по плану прямоугольник — получится новая комната.";
-      return S.sel ? "Тяните оранжевые кружки — соседние комнаты подстроятся." : "Нажмите на комнату, чтобы изменить её.";
+      return S.sel ? "Тяните оранжевые кружки — соседние комнаты подстроятся." : "Выберите комнату, стену или окно прямо на плане.";
     }
 
     // ------------------------------------------------------------ боковая панель
     function sideHtml() {
       const p = S.pl, h = [];
-      if (S.knote) h.push(`<p class="kq-note kq-flash">${esc(S.knote)}</p>`);
+      if (S.knote) h.push(`<p class="kq-note kq-flash" role="status">${esc(S.knote)}</p>`);
       const c = LA.check(p);
       if (c.err.length) h.push(`<div class="kq-err"><b>Нужно исправить:</b><ul>${c.err.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div>`);
       if (c.warn.length) h.push(`<div class="kq-warn"><ul>${c.warn.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div>`);
+      if (S.cut) return h.join("") + cutPanel();
+      if (S.sel?.k === "piece" && S.tab === "rooms") return h.join("") + wallsSide(p);
+      if (S.sel?.k === "window" && S.tab === "rooms") return h.join("") + X.tab.openings.side(p);
       if (X.tab[S.tab]) return h.join("") + X.tab[S.tab].side(p);
       if (S.tab === "walls") return h.join("") + wallsSide(p);
       if (S.sel && S.sel.k === "room" && S.sel.ri < p.rooms.length) return h.join("") + roomSide(p, S.sel.ri);
@@ -355,18 +417,49 @@
       PAL.filter((t) => t !== "W4").map((t) => `<option value="${t}"${t === sel ? " selected" : ""}>${esc(wname(t))} — ${fm(L[t], 0)} дБ</option>`).join(""); };
     function planSide(p) {
       const ds = LA.doorSide(p);
-      return `<h3>Комнаты</h3><p class="kq-note">Нажмите на комнату на плане или здесь:</p><div class="kq-chips">${p.rooms.map(([n, t], i) => `<button type="button" class="kq-chip" data-act="pick" data-ri="${i}"><i style="background:${RF[t]}"></i>${esc(n)}</button>`).join("")}</div>` +
-        `<h4>Новая комната</h4><p>${B("draw", S.draw ? "Отменить обводку" : "＋ Нарисовать комнату", ` aria-pressed="${S.draw}"`)}</p>` +
+      if (S.draw) return `<h3>Новая комната</h3><p class="kq-note">Выберите форму и потяните от одного угла до другого.</p>` +
         `<div class="kq-shapes" role="group" aria-label="Форма новой комнаты">${[["rect", "Прямоугольная", "▭"], ["square", "Квадратная", "□"], ["l1", "L-образная 1", "L"], ["l2", "L-образная 2", "⅃"]].map(([k, n, ic]) => `<button type="button" class="kq-shape" data-act="shape" data-t="${k}" aria-pressed="${S.shape === k}"><b>${ic}</b><span>${n}</span></button>`).join("")}</div>` +
         `<p class="kq-note">Проведите по плану: новая комната заберёт площадь у тех, кого накроет. Края ближе 35 см к стене прилипают к ней.</p>` +
         `<div class="kq-f"><label>Стены новой комнаты <select class="kq-nt">${wopt(S.nt, true)}</select></label><label class="kq-chk"><input type="checkbox" class="kq-nd"${S.nd ? " checked" : ""}> с дверью ${fm(DOOR, 1)} м</label></div>` +
+        `<p>${B("draw", "Отменить рисование")}</p>`;
+      return `<h3>Помещения <small>· ${fm(p.W*p.H,1)} м²</small></h3><div class="kq-rooms">` +
+        p.rooms.map(([name,t,rs],i)=>`<button type="button" class="kq-chip" data-act="pick" data-ri="${i}"><i style="background:${RF[t]}"></i><span>${esc(name)}</span><b>${fm(rs.reduce((a,r)=>a+area(r),0),1)} м²</b></button>`).join("") +
+        `</div><div class="kq-acts">${B("draw", "＋ Комната")}${B("restart","Другой план")}</div>` +
         `<h4>Весь план</h4><div class="kq-acts">${B("mirx", IC.mirx + "Отразить слева направо")}${B("miry", IC.miry + "Отразить сверху вниз")}${B("rot", IC.rot + "Повернуть на 90°")}</div>` +
         `<div class="kq-f"><label>Ширина квартиры, м <input type="number" class="kq-W" min="2" max="30" step="0.05" value="${r2(p.W)}"></label><span>длина — ${fm(p.H)} м; площадь ${fm(p.W * p.H, 1)} м² не меняется</span></div>` +
         `<div class="kq-f"><label>Входная дверь <select class="kq-dside">${SIDES.map(([v, t]) => `<option value="${v}"${v === ds.side ? " selected" : ""}>${t}</option>`).join("")}</select></label>` +
         `<label>отступ от угла, м <input type="number" class="kq-doff" min="0" step="0.05" value="${r2(ds.off)}"></label></div>` +
         X.planSide.map((f) => f(p)).join("") +
-        `<h4>Узлы сети</h4><p class="kq-note">Ц — корневой узел, С1, С2 — спутники, □ — ввод кабеля у входной двери. Места: ${p.manual ? "заданы вручную" : p.auto ? "по правилам размещения (Ш6) — пересчитываются после каждой правки" : "типовые (И4)"}.</p>` +
-        `<p>${B("auto", "Расставить по правилам")}${B("restart", "Другая типовая или с нуля")}</p>`;
+        `<h4>Сеть</h4><p>${B("auto","Разместить узлы автоматически")}</p>`;
+    }
+    function beginCut(ri,dir="v",pt=null) {
+      const preview = LA.partition(S.pl,ri,dir);
+      S.tab = "rooms"; S.draw = false; S.folded = false; S.knote = "";
+      S.sel = {k:"room",ri}; S.cut = {ri,dir,preview};
+      if (pt) positionCut(pt);
+    }
+    function positionCut(pt) {
+      const d = S.cut, v = d.preview;
+      d.preview = LA.partition(S.pl,d.ri,d.dir,Math.max(MIN,Math.min(v.length-MIN,pt[v.axis]-v.start)));
+    }
+    function cutPanel() {
+      const {ri,dir,preview:v} = S.cut;
+      return `<h3>Разделить помещение</h3><p>${esc(S.pl.rooms[ri][0])}</p>` +
+        (S.pl.rooms[ri][2].length > 1 ? `<p class="kq-note">Делится самая большая прямоугольная часть.</p>` : "") +
+        `<div class="kq-acts">${B("axis","Вертикально",` data-dir="v" aria-pressed="${dir==="v"}"`)}${B("axis","Горизонтально",` data-dir="h" aria-pressed="${dir==="h"}"`)}</div>` +
+        `<label>Отступ ${dir==="v"?"слева":"сверху"}, м <input type="number" min="0.3" step="0.05" class="kq-offset" value="${v.at}"></label>` +
+        `<p class="kq-reading" role="status">${cutReading(v)}</p><div class="kq-f"><label>Материал <select class="kq-nt">${wopt(S.nt,true)}</select></label>` +
+        `<label class="kq-chk"><input class="kq-nd" type="checkbox"${S.nd?" checked":""}${!S.nt || v.hi-v.lo<DOOR+0.4?" disabled":""}> Дверь 0,8 м</label></div>` +
+        `<div class="kq-acts">${B("applyCut","Поставить стену",' data-main="1"')}${B("cancelCut","Отмена")}</div>`;
+    }
+    const cutReading = v => `Размеры частей · ${fm(v.at)} м и ${fm(v.rest)} м`;
+    function updateCut(t) {
+      const d=S.cut, status=$k(".kq-reading");
+      try {
+        d.preview=LA.partition(S.pl,d.ri,d.dir,t.value === "" ? NaN : +t.value);
+        status.textContent=cutReading(d.preview); t.removeAttribute("aria-invalid"); stage(true);
+      } catch (e) { status.textContent=e.message; t.setAttribute("aria-invalid","true"); }
+      K.querySelectorAll('[data-act="applyCut"]').forEach(b=>b.disabled=t.hasAttribute("aria-invalid"));
     }
     function roomSide(p, ri) {
       const [n, t, rs] = p.rooms[ri], a = rs.reduce((s, r) => s + area(r), 0), r = rs[0], nb = LA.neighbors(p, ri);
@@ -377,8 +470,7 @@
         `<div class="kq-chips" role="group" aria-label="Тип помещения">${RT.map(([k, v]) => `<button type="button" class="kq-chip" data-act="rtype" data-t="${k}" aria-pressed="${k === t}" title="${esc(v)}"><i style="background:${RF[k]}"></i>${RSHORT[k]}</button>`).join("")}</div>` +
         (rs.length === 1 ? `<h4>Размеры</h4>${sz("v", "Ширина", r[2] - r[0])}${sz("h", "Длина", r[3] - r[1])}<p class="kq-note">Меняется край, за которым соседняя комната; край у наружной стены не двигается.</p>`
           : `<p class="kq-note">Комната из нескольких прямоугольников — размеры меняйте кружками на плане.</p>`) +
-        `<h4>Разделить пополам</h4><div class="kq-acts">${B("split", "│ вертикальной стеной", ' data-dir="v"')}${B("split", "─ горизонтальной стеной", ' data-dir="h"')}</div>` +
-        `<div class="kq-f"><label>Новая стена <select class="kq-nt">${wopt(S.nt, true)}</select></label><label class="kq-chk"><input type="checkbox" class="kq-nd"${S.nd ? " checked" : ""}> с дверью ${fm(DOOR, 1)} м</label></div>` +
+        `<p>${B("cut","Разделить стеной",' data-main="1"')}</p>` +
         (nb.length ? `<h4>Объединить с соседней</h4><div class="kq-chips">${nb.map((j) => `<button type="button" class="kq-chip" data-act="merge" data-rj="${j}"><i style="background:${RF[p.rooms[j][1]]}"></i>${esc(p.rooms[j][0])}</button>`).join("")}</div>` : "") +
         `<p>${B("unsel", "Снять выделение")}</p>`;
     }
@@ -386,7 +478,7 @@
       const L = wt5(), pc = selPiece(p), all = LA.pieces(p);
       const pal = (cur, act) => `<div class="kq-pal">${PAL.map((t) => `<button type="button" class="kq-pb" data-act="${act}" data-t="${t}"${act ? ` aria-pressed="${t === cur}"` : " disabled"}>${sample(t)}<span>${esc(wname(t))}</span><b>${fm(L[t], 0)} дБ</b></button>`).join("")}` +
         `<button type="button" class="kq-pb" data-act="${act}" data-t=""${act ? ` aria-pressed="${cur === "" || cur === "O"}"` : " disabled"}>${sample("")}<span>нет стены — проём, арка, граница зон</span><b>0 дБ</b></button></div>`;
-      if (!pc) return `<h3>Стены</h3><p class="kq-note">Стены строятся сами по границам комнат. Выберите участок списком или нажмите на стену. Потери на 5 ГГц — по И2 (табл. 4) с учётом типа дома A1 и замера B1.</p>${pal(null, "")}` +
+      if (!pc) return `<h3>Стены</h3><p class="kq-note">Чтобы поставить перегородку, нажмите внутри комнаты. Для смены материала выберите стену.</p>` +
         `<h4>Участки стен</h4><div class="kq-nlist">${all.map((x, i) => `<button type="button" class="kq-chip" data-act="wallpick" data-i="${i}">${esc(wname(x.t || "Без стены"))} — ${fm(x.b - x.a, 1)} м</button>`).join("")}</div>`;
       const nm = (i) => (i >= 0 && p.rooms[i] ? `«${esc(p.rooms[i][0])}»` : "—"), cnt = (sc) => { const o = S.scope; S.scope = sc; const n = scopeList(p, pc).length; S.scope = o; return n; };
       const scopes = [["one", "этот участок"], ["line", `вся линия (${cnt("line")})`]];
@@ -405,15 +497,17 @@
       K.addEventListener("click", (ev) => {
         const b = ev.target.closest("[data-act]"); if (!b || b.disabled || !K.contains(b)) return;
         const act = b.dataset.act, p = S.pl;
-        if (act !== "more") S.more = false;
+        if (act !== "more" && S.more) { S.more = false; $k(".kq-menu").hidden = true; $k('[data-act="more"]').setAttribute("aria-expanded","false"); }
         tryDo(() => {
-          if (X.acts[act]) X.acts[act](b, p);
-          else if (act === "done") closeK();
+          if (act === "tool") chooseTool(b.dataset.t);
+          else if (act === "fold") { S.folded = !S.folded; paint(); }
+          else if (X.acts[act]) { X.acts[act](b, p); }
+          else if (act === "done") { if (S.cut) { S.folded = false; throw new Error("Сначала поставьте стену или отмените её."); } closeK(); }
           else if (act === "more") { S.more = !S.more; paint(); }
-          else if (act === "undo" && S.hist.length) { S.fut.push(S.pl); S.pl = S.hist.pop(); S.sel = null; changed(); }
-          else if (act === "redo" && S.fut.length) { S.hist.push(S.pl); S.pl = S.fut.pop(); S.sel = null; changed(); }
-          else if (act === "restart") { S.view = "start"; S.knote = ""; paint(); }
-          else if (act === "back") { S.view = "edit"; paint(); }
+          else if (act === "undo" && S.hist.length) { S.fut.push(S.pl); restoreHistory(S.hist.pop()); }
+          else if (act === "redo" && S.fut.length) { S.hist.push(S.pl); restoreHistory(S.fut.pop()); }
+          else if (act === "restart") { S.cut = null; S.sel = null; S.draw = false; S.folded = false; S.view = "start"; S.knote = ""; paint(); }
+          else if (act === "back") { S.view = "edit"; chooseTool("select"); }
           else if (act === "ksave") saveFile();
           else if (act === "kload") $h(".nc-lay-file").click();
           else if (act === "restore" && S.undo) { const u = S.undo; S.undo = null; adopt(u.pl, ""); S.view = "edit"; changed(); }
@@ -428,7 +522,7 @@
             const c = curCls(); drop("Своя планировка заменена новой.");
             S.hist = []; S.fut = []; S.pl = LA.blank(PLD, c, A, w, $k(".kq-nside").value, num($k(".kq-noff").value) || 0); S.base = null;
             S.view = "edit"; S.tab = "rooms"; S.sel = { k: "room", ri: 0 }; S.z = 1; F("cls").value = c; if (!areaNow()) F("area").value = String(r2(A));
-            S.knote = "Контур готов. Разделите комнату пополам или обведите новые комнаты прямоугольником."; changed();
+            S.knote = "Контур готов. Нажмите «Разделить», чтобы поставить первую перегородку."; changed();
           }
           else if (act === "drawstart") {
             const A = areaNow() || typ(curCls()).area, w = num($k(".kq-nw").value), er = $k(".kq-nerr");
@@ -452,7 +546,12 @@
             const nm = old[0].startsWith(RSHORT[old[1]] || "\u0000") && !p.rooms.some((r, i) => i !== ri && r[0] === (RSHORT[t] || old[0])) ? RSHORT[t] : undefined;
             commit(LA.setRoom(geo(p), ri, nm && nm !== old[0] ? uniqName(p, ri, t) : undefined, t)); }
           else if (act === "size" && S.sel) { const r = p.rooms[S.sel.ri][2][0], V = b.dataset.dir === "v"; commit(LA.finish(geo(LA.roomSize(p, S.sel.ri, b.dataset.dir, (V ? r[2] - r[0] : r[3] - r[1]) + +b.dataset.d * SNAP)))); }
-          else if (act === "split" && S.sel) commit(LA.splitRoom(geo(p), S.sel.ri, b.dataset.dir, S.nt, S.nd), { k: "room", ri: S.sel.ri });
+          else if ((act === "cut" || act === "axis") && S.sel?.k === "room") { beginCut(S.sel.ri,b.dataset.dir); paint(); }
+          else if (act === "cancelCut") { S.cut = null; paint(); }
+          else if (act === "applyCut" && S.cut) {
+            const {ri,dir,preview:v} = S.cut;
+            commit(LA.splitRoom(geo(p),ri,dir,S.nt,S.nd,v.at),{k:"room",ri:ri+1});
+          }
           else if (act === "merge" && S.sel) { const i = S.sel.ri, j = +b.dataset.rj; commit(LA.mergeRooms(geo(p), i, j), { k: "room", ri: i < j ? i : i - 1 }); }
           else if (act === "scope") { S.scope = b.dataset.t; paint(); }
           else if (act === "wtype") { const pc = selPiece(p); if (pc) { commit(LA.setPieces(geo(p), scopeList(p, pc), b.dataset.t)); } }
@@ -464,7 +563,7 @@
         tryDo(() => {
           if (X.onChange.some((f) => f(t, p))) return;
           if (t.matches(".kq-name") && S.sel) commit(LA.setRoom(p, S.sel.ri, t.value));
-          else if (t.matches(".kq-nt")) S.nt = t.value;
+          else if (t.matches(".kq-nt")) { S.nt = t.value; if (S.cut) { const door = $k(".kq-nd"); door.disabled = !S.nt || S.cut.preview.hi-S.cut.preview.lo < DOOR+0.4; } }
           else if (t.matches(".kq-nd")) S.nd = t.checked;
           else if (t.matches(".kq-sz") && S.sel) { const v = num(t.value); if (v !== null) commit(LA.finish(geo(LA.roomSize(p, S.sel.ri, t.dataset.dir, v)))); }
           else if (t.matches(".kq-W")) { const v = num(t.value), H = p.W * p.H / v; if (v === null || v < 2 || v > 30 || H < 2 || H > 30) throw new Error("ширина и длина квартиры — от 2 до 30 м"); commit(LA.stretch(p, v)); }
@@ -473,13 +572,14 @@
       });
       K.addEventListener("input", (ev) => {
         const t = ev.target;
+        if (S.cut && t.matches(".kq-offset")) { updateCut(t); return; }
         if (X.onInput.some((f) => f(t))) return;
         if (!ev.target.matches(".kq-nw")) return;
         const A = areaNow() || typ(curCls()).area, w = num(ev.target.value), h = $k(".kq-nh"); if (h) h.textContent = w ? fm(A / w) : "—";
       });
       K.addEventListener("keydown", (ev) => {
         const tag = ev.target.tagName;
-        if (ev.key === "Escape") { ev.preventDefault(); if (S.drag) { S.drag = null; stage(); } else if (S.more) { S.more = false; paint(); } else if (S.draw || S.sel) { S.draw = false; S.sel = null; paint(); } else closeK(); return; }
+        if (ev.key === "Escape") { ev.preventDefault(); if (S.drag) { if (S.drag.kind==="cut" && S.cut) S.cut.preview=S.drag.initial; S.drag = null; paint(); } else if (S.more) { S.more = false; paint(); } else if (S.cut) { S.cut = null; paint(); } else if (S.draw || S.sel) { S.draw = false; S.sel = null; paint(); } else closeK(); return; }
         if (ev.target.classList.contains("kq-cv") && /^Arrow/.test(ev.key) && S.sel && S.sel.k === "device") {
           const dev = (S.pl.network || []).find((d) => d.id === S.sel.id); if (!dev) return;
           ev.preventDefault(); const step = ev.shiftKey ? SNAP * 5 : SNAP, dx = ev.key === "ArrowLeft" ? -step : ev.key === "ArrowRight" ? step : 0, dy = ev.key === "ArrowUp" ? -step : ev.key === "ArrowDown" ? step : 0;
@@ -488,8 +588,8 @@
         }
         if ((ev.ctrlKey || ev.metaKey) && !/INPUT|SELECT|TEXTAREA/.test(tag)) {
           const k = ev.key.toLowerCase();
-          if (k === "z" && !ev.shiftKey && S.hist.length) { ev.preventDefault(); S.fut.push(S.pl); S.pl = S.hist.pop(); S.sel = null; changed(); }
-          else if ((k === "y" || (k === "z" && ev.shiftKey)) && S.fut.length) { ev.preventDefault(); S.hist.push(S.pl); S.pl = S.fut.pop(); S.sel = null; changed(); }
+          if (k === "z" && !ev.shiftKey && S.hist.length) { ev.preventDefault(); S.fut.push(S.pl); restoreHistory(S.hist.pop()); }
+          else if ((k === "y" || (k === "z" && ev.shiftKey)) && S.fut.length) { ev.preventDefault(); S.hist.push(S.pl); restoreHistory(S.fut.pop()); }
         }
         if (ev.key === "Tab") {   // фокус не уходит из окна
           const f = [...K.querySelectorAll("button:not([disabled]), input, select, [tabindex='0']")].filter((e) => e.offsetParent !== null);
@@ -508,7 +608,7 @@
         return best && best.e;
       }
       function pieceAt(p, pt) {
-        let best = null; const tol = Math.max(0.06, 16 / pxm());
+        let best = null; const tol = Math.max(0.04, (S.tab === "walls" ? 13 : 7) / pxm());
         for (const x of LA.pieces(p)) { const d = segDist(pt, mkW(x.o, x.c, x.a, x.b)) - (x.t ? 0.01 : 0); if (d <= tol && (!best || d < best.d)) best = { d, x }; }
         return best && best.x;
       }
@@ -520,11 +620,13 @@
         try { ev.target.closest(".kq-cv").setPointerCapture(ev.pointerId); } catch (e) { /* нет захвата */ }
         ev.preventDefault();
         if (S.ptr.size === 2) { const [a, b] = [...S.ptr.values()]; S.drag = { kind: "pinch", d0: Math.hypot(a[0] - b[0], a[1] - b[1]), z0: S.z }; stage(true); return; }
-        const own = v || X.tab[S.tab], dd = own && own.down ? own.down(pt, ev) : null;   // расширение: своё перетаскивание
+        if (S.cut) { S.drag = { kind:"cut", id:ev.pointerId, pt, initial:S.cut.preview }; return; }
+        const own = v || X.tab[S.tab] || (!S.draw && S.tab === "rooms" ? X.tab.openings : null), dd = own && own.down ? own.down(pt, ev) : null;   // расширение: своё перетаскивание
         if (dd) { S.drag = { ...dd, id: ev.pointerId }; stage(true); return; }
         if (!v && S.tab === "rooms" && S.sel && S.sel.k === "room" && !S.draw) { const e = handleAt(S.pl, pt); if (e) { S.drag = { kind: "edge", id: ev.pointerId, e, v: e.c, pl: null }; stage(true); return; } }
         if (!v && S.tab === "rooms" && S.draw) { S.drag = { kind: "rect", id: ev.pointerId, p0: pt, p1: pt }; return; }
-        S.drag = { kind: "tap", id: ev.pointerId, pt, x0: ev.clientX, y0: ev.clientY, cx: S.cx, cy: S.cy, moved: false };
+        const wall = !v && (S.tab==="rooms" || S.tab==="walls") ? pieceAt(S.pl,pt) : null;
+        S.drag = { kind: "tap", wall, id: ev.pointerId, pt, x0: ev.clientX, y0: ev.clientY, cx: S.cx, cy: S.cy, moved: false };
       });
       K.addEventListener("pointermove", (ev) => {
         const d = S.drag; if (!d) return;
@@ -532,7 +634,17 @@
         if (d.kind === "pinch") { if (S.ptr.size === 2) { const [a, b] = [...S.ptr.values()], dd = Math.hypot(a[0] - b[0], a[1] - b[1]); S.z = Math.min(8, Math.max(1, d.z0 * dd / Math.max(1, d.d0))); stage(true); } return; }
         if (d.id !== ev.pointerId) return;
         const pt = toP(ev); if (!pt) return;
-        if (d.kind === "edge") { const e = d.e, raw = e.o === "v" ? pt[0] : pt[1], np = LA.moveEdge(S.pl, e, raw), [mn, mx] = LA.range(S.pl, e), v = r4(Math.min(mx, Math.max(mn, Math.round(raw / SNAP) * SNAP)));
+        if (d.kind === "tap" && d.wall && d.wall.r1 >= 0 && d.wall.r2 >= 0) {
+          const {o,c,a,b} = d.wall, axis = o==="v" ? 0 : 1;
+          const delta = Math.abs(pt[axis] - d.pt[axis]);
+          if (delta * pxm() > 6 && delta > Math.abs(pt[1-axis]-d.pt[1-axis])) {
+            const e = LA.extentAt(S.pl,o,c,(a+b)/2,true);
+            if (e) Object.assign(d,{kind:"edge", e, v:c, shift:c-d.pt[axis], pl:null});
+          }
+        }
+        if (d.kind === "cut" && S.cut) {
+          d.pt = pt; positionCut(pt); $k(".kq-offset").value = S.cut.preview.at; updateCut($k(".kq-offset"));
+        } else if (d.kind === "edge") { const e = d.e, raw = (e.o === "v" ? pt[0] : pt[1]) + (d.shift || 0), np = LA.moveEdge(S.pl, e, raw), [mn, mx] = LA.range(S.pl, e), v = r4(Math.min(mx, Math.max(mn, Math.round(raw / SNAP) * SNAP)));
           if (!eq(v, d.v)) { d.v = v; d.pl = eq(v, e.c) ? null : np; stage(true); } }
         else if (d.kind === "rect") { d.p1 = pt; stage(true); }
         else if (X.drags[d.kind]) X.drags[d.kind].move(d, pt);
@@ -549,21 +661,33 @@
         if (d.id !== ev.pointerId) return;
         S.drag = null;
         tryDo(() => {
-          if (!ok) { stage(); return; }
-          if (X.drags[d.kind]) X.drags[d.kind].end(d);
+          if (!ok) { if (d.kind === "cut" && S.cut) { S.cut.preview = d.initial; paint(); } else stage(); return; }
+          if (d.kind === "cut" && S.cut) { positionCut(d.pt); paint(); }
+          else if (X.drags[d.kind]) X.drags[d.kind].end(d);
           else if (X.views[S.view]) stage();
-          else if (d.kind === "edge") { if (d.pl) commit(LA.finish(geo(d.pl))); else stage(); }
+          else if (d.kind === "edge") {
+            if (!d.pl) { stage(); return; }
+            const np = LA.finish(geo(d.pl)), errors = LA.check(np).err;
+            if (errors.length) throw new Error(errors[0]);
+            commit(np, d.wall ? {k:"piece",o:d.e.o,c:d.v,at:(d.wall.a+d.wall.b)/2} : S.sel);
+          }
           else if (d.kind === "rect") {
             const r = LA.snapRect(S.pl, [d.p0[0], d.p0[1], d.p1[0], d.p1[1]]);
-            if (r[2] - r[0] < 0.5 || r[3] - r[1] < 0.5) { S.knote = "Слишком маленький прямоугольник — проведите крупнее (от 0,5 × 0,5 м)."; paint(); return; }
+            if (r[2] - r[0] < 0.5 || r[3] - r[1] < 0.5) { S.knote = "Потяните от одного угла до другого. Минимальный размер 0,5 × 0,5 м."; paint(); return; }
             const np = LA.carveShape(geo(S.pl), r, "ж", S.nt, S.nd, S.shape), ri = np.rooms.findIndex((x) => !S.pl.rooms.some((y) => y[0] === x[0]));
             S.draw = false; commit(np, ri >= 0 ? { k: "room", ri } : null);
             S.knote = "Новая комната готова — выберите её тип и название."; paint();
           } else if (d.kind === "tap" && !d.moved) {
+            S.knote = "";
             if (X.tab[S.tab]) { if (X.tab[S.tab].tap) X.tab[S.tab].tap(d.pt); }
-            else if (S.tab === "walls") { const x = pieceAt(S.pl, d.pt); S.sel = x ? { k: "piece", o: x.o, c: x.c, at: Math.min(x.b, Math.max(x.a, x.o === "v" ? d.pt[1] : d.pt[0])) } : null; S.scope = "one"; }
-            else { const ri = LA.roomAt(S.pl, d.pt); S.sel = ri >= 0 ? { k: "room", ri } : null; }
-            S.knote = ""; paint();
+            else {
+              const x = pieceAt(S.pl,d.pt), ri = LA.roomAt(S.pl,d.pt);
+              S.scope = "one";
+              if (x) S.sel = {k:"piece",o:x.o,c:x.c,at:Math.min(x.b,Math.max(x.a,d.pt[x.o==="v"?1:0]))};
+              else if (ri >= 0 && S.tab === "walls") beginCut(ri,"v",d.pt);
+              else S.sel = ri >= 0 ? {k:"room",ri} : null;
+            }
+            paint();
           } else stage();
         });
       };
@@ -585,6 +709,7 @@
       const act = b.dataset.act;
       tryDo(() => {
         if (act === "open") openK();
+        else if (act === "choose") openK("start");
         else if (act === "reset") { drop("Своя планировка сброшена к типовому плану."); changed(); }
         else if (act === "restore" && S.undo) { const u = S.undo; S.undo = null; adopt(u.pl, ""); changed(); }
         else if (act === "save") saveFile();
@@ -599,7 +724,7 @@
       if (f.size > LA.PLAN_JSON_MAX) { tryDo(() => { throw new Error("файл планировки слишком большой"); }); return; }
       f.text().then((txt) => { tryDo(() => { const p = LA.parsePlanText(txt);
         if (custom()) drop("Своя планировка заменена планировкой из файла.");
-        adopt(p, `Загружена планировка из файла «${f.name}».`); if (S.open) { S.view = "edit"; S.tab = "rooms"; S.z = 1; } changed(); }); }).catch((e) => tryDo(() => { throw e; }));
+        adopt(p, `Загружена планировка из файла «${f.name}».`); if (S.open) { S.cut = null; S.draw = false; S.view = "edit"; S.tab = "rooms"; S.z = 1; } changed(); }); }).catch((e) => tryDo(() => { throw e; }));
     });
     fe.addEventListener("change", (ev) => {   // поля A1–A4, B1 формы
       const n = ev.target.name;

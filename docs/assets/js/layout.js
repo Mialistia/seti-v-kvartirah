@@ -192,10 +192,21 @@
 
   // ---------------------------------------------------------------- действия редактора (возвращают новый план)
   const uniq = (pl, base) => { let i = 1, n; do n = `${base} ${i++}`; while (pl.rooms.some((r) => r[0] === n)); return n; };
-  function splitRoom(pl0, ri, dir, t = "W2", door = true) {   // разделить наибольший прямоугольник помещения посередине; t = "" — без стены (зона)
-    const pl = clone(pl0), rm = pl.rooms[ri], r = big(rm[2]), V = dir === "v", a0 = V ? r[0] : r[1], a1 = V ? r[2] : r[3];
-    if (a1 - a0 < 2 * MIN + SNAP) throw new Error(`помещение слишком узкое для деления: нужно не меньше ${fm(2 * MIN + SNAP)} м`);
-    const m = r4(Math.min(a1 - MIN, Math.max(a0 + MIN, Math.round((a0 + a1) / 2 / SNAP) * SNAP)));
+  // Размер от левой или верхней границы. Один расчёт для предпросмотра и готовой стены.
+  function partition(pl, ri, dir, offset = null) {
+    if (!pl.rooms[ri] || !["v","h"].includes(dir)) throw new Error("Выберите помещение и направление стены.");
+    const r = big(pl.rooms[ri][2]), axis = dir === "v" ? 0 : 1;
+    const length = r[axis + 2] - r[axis];
+    if (length < 2 * MIN + SNAP) throw new Error("Недостаточно места для двух помещений.");
+    if (offset !== null && (!Number.isFinite(offset) || offset < MIN - EPS || offset > length - MIN + EPS))
+      throw new Error(`Оставьте не менее ${fm(MIN)} м с каждой стороны стены.`);
+    const at = r4(Math.max(MIN, Math.min(length - MIN, Math.round((offset ?? length / 2) / SNAP) * SNAP)));
+    const c = r4(r[axis] + at), lo = r[1-axis], hi = r[3-axis];
+    return { c, at, rest: r4(length-at), axis, start: r[axis], length, lo, hi, line: mkW(dir, c, lo, hi) };
+  }
+  function splitRoom(pl0, ri, dir, t = "W2", door = true, offset = null) {
+    const { c: m } = partition(pl0, ri, dir, offset);
+    const pl = clone(pl0), rm = pl.rooms[ri], r = big(rm[2]), V = dir === "v";
     const k = rm[2].indexOf(r), nr = V ? [m, r[1], r[2], r[3]] : [r[0], m, r[2], r[3]];
     rm[2][k] = V ? [r[0], r[1], m, r[3]] : [r[0], r[1], r[2], m];
     pl.rooms.splice(ri + 1, 0, [uniq(pl, RNAME[rm[1]] || "Помещение"), rm[1], [nr]]);
@@ -741,7 +752,7 @@
     return bad;
   }
 
-  const api = { fromTemplate, blank, rescale, same, wseg, bounds, openB, junctions, extentAt, range, moveLine, normalize, splitRoom, neighbors, mergeRooms,
+  const api = { fromTemplate, blank, rescale, same, wseg, bounds, openB, junctions, extentAt, range, moveLine, normalize, partition, splitRoom, neighbors, mergeRooms,
     setRoom, setWall, addWall, insertDoor, autoPos, roomAt, check, draw, entryOf, nsatOf, finish, RT, WTYPES, MIN, SNAP, DOOR,
     mirror, rotate, stretch, setDoor, doorSide, doorOn, roomEdges, moveEdge, roomSize, snapRect, carve, carveShape, shapeRects, pieces, setPieces, doorIn, badRooms,
     outerAt, addWindow, windowAt, moveWindow, resizeWindow, winSeg, winPoints, bgAt, bgFit, frameSize, RNAME, WALL, WNAME, RF, STEP,

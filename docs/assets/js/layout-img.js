@@ -25,7 +25,7 @@
         const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
         const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);
         S.img = { src: c.toDataURL("image/jpeg", 0.85), iw: w, ih: h, name: f.name }; S.fr = [w * 0.05, h * 0.05, w * 0.95, h * 0.95].map(Math.round);
-        S.view = "img"; S.z = 1; S.knote = ""; S.sel = null; S.draw = false; X.paint(); }); };
+        S.cut = null; S.folded = false; S.view = "img"; S.z = 1; S.knote = ""; S.sel = null; S.draw = false; X.paint(); }); };
       im.onerror = () => { URL.revokeObjectURL(u); S.knote = "Картинку не удалось открыть — попробуйте JPG или PNG."; X.paint(); };
       im.src = u;
     }

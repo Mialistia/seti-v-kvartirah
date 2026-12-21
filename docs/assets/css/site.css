@@ -77,10 +77,17 @@ html.st-lock{overflow:hidden}
 }
 
 /* ---------- Подсказки «?» и раздел «Термины и обозначения» (assets/js/glossary.js) ---------- */
-.md-typeset a.gl-q,a.gl-q{display:inline-flex;align-items:center;justify-content:center;min-width:1.5rem;min-height:1.5rem;padding:.1em .4em;margin:0 .1em 0 .2em;border-radius:1em;
-  background:var(--md-default-fg-color--lighter);color:var(--md-default-bg-color);font-size:.72em;font-weight:700;font-style:normal;line-height:1;
-  text-decoration:none;vertical-align:.15em;cursor:help;user-select:none;-webkit-user-select:none;white-space:nowrap}
-.md-typeset a.gl-q:hover,.md-typeset a.gl-q:focus-visible,a.gl-q:hover,a.gl-q:focus-visible{background:var(--md-accent-fg-color);color:var(--md-default-bg-color);outline:none}
+/* Видимый круг меньше области нажатия. Соседние ссылки не перекрываются. */
+.md-typeset a.gl-q,a.gl-q{
+  --badge:#677385;display:inline-flex;align-items:center;justify-content:center;
+  width:24px;height:24px;min-width:24px;padding:0;margin:0;vertical-align:middle;
+  background:radial-gradient(circle,var(--badge) 8.5px,transparent 9px);
+  color:#fff;font:700 12px/1 system-ui,sans-serif;text-decoration:none;
+  border-radius:50%;cursor:help;user-select:none;white-space:nowrap}
+.md-typeset a.gl-q:hover,.md-typeset a.gl-q:focus-visible,a.gl-q:hover,a.gl-q:focus-visible{--badge:#4359cb;color:#fff}
+a.gl-q:focus-visible{outline:2px solid var(--md-accent-fg-color);outline-offset:-1px}
+@media (pointer:coarse){.md-typeset a.gl-q,a.gl-q{width:32px;min-width:32px;height:32px}}
+@media (forced-colors:active){a.gl-q{outline:1px solid LinkText}}
 .gl-tip{position:fixed;z-index:9100;max-width:360px;padding:.45rem .6rem;border-radius:.2rem;background:var(--md-default-fg-color);color:var(--md-default-bg-color);
   font-size:.62rem;line-height:1.45;box-shadow:var(--md-shadow-z2);pointer-events:none}
 .gl-tip[hidden]{display:none}
@@ -90,4 +97,4 @@ html.st-lock{overflow:hidden}
 .md-typeset .gl-sec dd{margin:.1rem 0 0 1rem}
 .md-typeset .gl-sec .gl-src{color:var(--md-default-fg-color--light)}
 .md-typeset .gl-sec dt.gl-hl,.md-typeset .gl-sec dt.gl-hl+dd{background:var(--md-accent-fg-color--transparent)}
-@media (pointer:coarse){.md-typeset a.gl-q,.st-full,.st-close,.st-sort{min-width:2.75rem;min-height:2.75rem}}
+@media (pointer:coarse){.st-full,.st-close,.st-sort{min-width:2.75rem;min-height:2.75rem}}

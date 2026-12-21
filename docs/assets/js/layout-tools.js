@@ -53,7 +53,7 @@
         const s = LA.winSeg(S.pl.windows[d.wi]); if (!s) return;
         d.pl = LA.moveWindow(S.pl, d.wi, s.o === "v" ? pt[1] : pt[0]); X.stage(true);
       },
-      end(d) { if (d.pl) X.commit(d.pl, { k: "window", wi: d.wi }); else X.stage(); },
+      end(d) { if (d.pl) X.commit(d.pl, { k: "window", wi: d.wi }); else { S.sel = { k:"window", wi:d.wi }; X.paint(); } },
     };
     X.tab.openings.side = (p) => {
       const ws = p.windows || [], sel = S.sel && S.sel.k === "window" ? S.sel.wi : -1, h = [];
@@ -73,7 +73,7 @@
       return h.join("");
     };
 
-    X.acts.optool = (b) => { S.openTool = b.dataset.t; S.sel = null; X.paint(); };
+    X.acts.optool = (b) => { S.tab = "openings"; S.openTool = b.dataset.t; S.sel = null; X.paint(); };
     X.acts.winadd = (b) => { const o = b.dataset.o, c = +b.dataset.c, len = o === "v" ? S.pl.H : S.pl.W, np = LA.addWindow(X.geo(S.pl), { outer: true, o, c, a: 0, b: len, at: len / 2 }, 1.2); X.commit(np, { k: "window", wi: np.windows.length - 1 }); S.knote = "Окно добавлено на наружную стену."; X.paint(); };
     X.acts.wpick = (b) => { S.sel = { k: "window", wi: +b.dataset.wi }; X.paint(); };
     X.acts.grid = () => { S.gridOn = !S.gridOn; X.stage(); };

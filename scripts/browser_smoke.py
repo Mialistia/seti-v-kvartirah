@@ -13,6 +13,61 @@ if not browser:
 probe = r"""
 <script>
 window.addEventListener("load", () => {
+  const pick = selector => document.querySelector(selector);
+  const act = name => pick('.kq [data-act="' + name + '"]');
+  const assert = (ok, name) => {
+    if (!ok) {document.body.dataset.issue=name; throw Error(name);}
+  };
+  if (innerWidth < 700) document.body.setAttribute('data-md-color-scheme','slate');
+  pick('[data-blank]').click();
+  const studio = a => pick('.rs [data-a="'+a+'"]').click();
+  assert(pick('.rs[open] .rs-paper').clientHeight>100,'studio');
+  pick('.rs [data-add="living"]').click();
+  pick('.rs [data-add="bed"]').click();
+  const rooms = () => document.querySelectorAll('.rs-paper [data-r]').length;
+  assert(rooms()===2,'pair');
+  studio('undo'); assert(rooms()===1,'undo');
+  studio('redo'); assert(rooms()===2,'redo');
+  assert(pick('.rs').scrollWidth<=innerWidth+1,'studiooverflow');
+  studio('templates');
+  assert(document.querySelectorAll('.rs-gallery[open] [data-template]').length===5,'templates');
+  pick('.rs [data-template="К3"]').click();studio('mirror');studio('use');
+  assert(rooms()===7,'templatecount');
+  studio('net');
+  for(const [kind,id] of [['router',1],['switch',2],['ap',3]]){
+    studio(kind);
+    const target=pick('.rs-paper [data-r="'+id+'"] rect');
+    const box=target.getBoundingClientRect();
+    target.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:box.left+box.width/2,clientY:box.top+box.height/2,button:0}));
+  }
+  assert(document.querySelectorAll('.rs-paper [data-device]').length===3,'network');
+  studio('coverage');assert(pick('.rs-net-heat path'),'heat');
+  assert(pick('.rs').scrollWidth<=innerWidth+1,'netoverflow');
+  studio('rooms');assert(!pick('.rs-net-heat'),'roomsagain');
+  studio('close');
+  pick('#nc-lay details').open=true;
+  pick('.nc-lay-b[data-act="open"]').click();
+  assert(pick('.kq-cv svg') && pick('.kq-cv').clientHeight > 120, 'canvas');
+  assert(pick('.kq').scrollWidth <= innerWidth+1, 'overflow');
+  const count = () => document.querySelectorAll('.kq-rooms [data-act="pick"]').length;
+  const before = count();
+  assert(before > 0, 'rooms');
+  act("pick").click(); act("cut").click();
+  const off = pick('.kq-offset');
+  off.value = '1.25';
+  off.dispatchEvent(new Event('input',{bubbles:true}));
+  assert(!act('applyCut').disabled, 'offset');
+  act("applyCut").click();
+  act("unsel").click();
+  assert(count() === before+1, 'partition');
+  act('undo').click();
+  assert(count() === before, 'undo');
+  if (getComputedStyle(act('fold')).display!=='none') {
+    const height=pick('.kq-cv').clientHeight;
+    act('fold').click();
+    assert(pick('.kq-cv').clientHeight>height,'mobile');
+  }
+  act('done').click();
   const values = VALUES;
   const form = document.getElementById("nc-form");
   for (const [k,v] of Object.entries(values)) {
@@ -45,5 +100,7 @@ with tempfile.TemporaryDirectory() as work:
                                 capture_output=True, timeout=45)
         if result.returncode or b'data-smoke="passed"' not in result.stdout:
             print(result.stderr.decode(errors='replace')[-700:])
+            import re
+            print(re.findall(rb'data-issue="([a-z]+)"',result.stdout))
             raise SystemExit(f'Проверка Chrome не прошла для {expected}, ширина {width}')
         print(f'Chrome, {width}px — {expected} OK')
