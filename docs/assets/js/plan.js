@@ -64,7 +64,7 @@
       `<text x="${c(e[0])}" y="${c(e[1]) + 48}" class="nc-lab">ввод</text>`);
     if (o) {
       o.aps.forEach((a, i) => {
-        if (!o.cable[i]) return;
+        if (!o.cable[i] && !(i > 0 && o.arch === "В-PL")) return;
         const s = o.arch === "Б" ? e : o.aps[0], pl = o.arch === "В-PL", k1 = [a[0], s[1]], k2 = [s[0], a[1]];   // трасса из двух отрезков: меньше стен
         const k = crossings(g, s, k1) + crossings(g, k1, a) <= crossings(g, s, k2) + crossings(g, k2, a) ? k1 : k2;
         out.push(`<polyline points="${c(s[0])},${c(s[1])} ${c(k[0])},${c(k[1])} ${c(a[0])},${c(a[1])}" fill="none" stroke="${pl ? "#6a1b9a" : "#e65100"}" stroke-width="7" stroke-dasharray="${pl ? "5 12" : "25 12"}"/>`);
@@ -98,7 +98,7 @@
       `<small>KPI уровня «${esc(kpi.name)}»${q("kpi")} — P<sub>z</sub>${q("pz")} ≥ ${f(kpi.Pz)} дБм в худшей зоне с запасом на замирания z·σ, поэтому медиана на карте должна быть выше порога.</small></p>` : "") +
       `<p class="nc-legend"><span><i class="nc-sq"></i>ввод кабеля</span><span><i class="nc-dot" style="background:#283593"></i>1 — корневой узел${q("node")}</span>` +
       `<span><i class="nc-dot" style="background:#00897b"></i>2, 3 — спутники</span><span><i class="nc-ln"></i>кабель (схема трассы)${q("cable")}</span>` +
-      (pl ? `<span><i class="nc-ln nc-pl"></i>Powerline${q("pl")}</span>` : "") + `</p>` + wallLegend(R);
+      (pl ? `<span><i class="nc-ln nc-pl"></i>Powerline (условная связь по электросети)${q("pl")}</span>` : "") + `</p>` + wallLegend(R);
   }
 
   root.NetPlan = { planSvg, legend, wallLegend, rssiColor, crossings, RSSI, WALL, WALL_NAME, ROOM_FILL };

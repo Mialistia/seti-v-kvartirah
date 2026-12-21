@@ -22,12 +22,6 @@ jobs:
           git archive --format=zip --prefix=seti-v-kvartirah/ -o "main_$TAG.zip" "$GITHUB_SHA"
           FILES="main_$TAG.zip"
           NOTE="Ветка main, коммит $GITHUB_SHA."
-          if git ls-remote --exit-code --heads origin notion-content >/dev/null; then
-            git fetch -q origin notion-content
-            git archive --format=zip --prefix=seti-v-kvartirah/ -o "notion-content_$TAG.zip" FETCH_HEAD
-            FILES="$FILES notion-content_$TAG.zip"
-            NOTE="$NOTE Снимок страниц из Notion: ветка notion-content, коммит $(git rev-parse --short FETCH_HEAD)."
-          fi
           gh release create "$TAG" $FILES --target "$GITHUB_SHA" --latest=false \
             --title "Резервная копия $TAG" \
             --notes "Автоматическая резервная копия (${{ github.event_name }}). $NOTE Откат: создайте ветку от этого тега или распакуйте архив."
