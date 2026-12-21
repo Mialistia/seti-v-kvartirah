@@ -61,7 +61,7 @@
     p.tariff = rng("tariff", "C2 «Тариф, Мбит/с»", 10, 10000, true) ?? 500;
     const area = rng("area", "A2 «Общая площадь, м²»", 15, 300); if (area !== null) p.area = area;
     if (fm.cls) p.cls = fm.cls; else p.rooms = rng("rooms", "A3 «Число комнат»", 0, 5, true) ?? 2;
-    if (fm.plan) { p.plan = fm.plan; p.cls = fm.plan.cls || p.cls; delete p.rooms; }   // своя планировка (layout.js): класс — как у плана
+    if (fm.plan) { p.plan = fm.plan; if (fm.plan.studio) p.area = fm.plan.area; p.cls = fm.plan.cls || p.cls; delete p.rooms; }   // своя планировка (layout.js): класс — как у плана
     for (const e of fm.planErr || []) err.push("Планировка: " + e);
     if (fm.constr) p.constr = fm.constr;
     const lw = rng("L_W1", "B1 «Потери несущей стены, дБ»", 1, 40); if (lw !== null) p.L_W1 = lw;
@@ -229,7 +229,17 @@
       [`Архитектура по дереву решений (Ш5)${q("arch")}`, a ? `<b>${esc(a.arch)}</b> — ${esc(NE.ARCH_NAME[a.arch])}: TCP<sub>z</sub> ${f(a.TCPz)} Мбит/с, K ${f(kOf(a, lv), 1)} %, P<sub>z</sub> ${f(a.Pz, 1)} дБм, кабель ${f(a.L)} м (эталонный узел${q("ref")})` : "нет — см. предупреждение"],
     ]));
     if (s2.warn) h.push(box("warning", esc(s2.warn)));
-    if (s2.own) h.push(box("note", `Расчёт по своей планировке${q("layout")} — ${esc(s2.own)}: стены, помещения и места узлов заданы в форме. Это прогноз — проверить замерами «до» и «после» (блок H чек-листа, Ш11).`));
+    if (R.input.plan?.manualNetwork) {
+      const manual = R.input.plan, labels = new Map(manual.network.map(d => [d.id,d.name]));
+      const preview = R.manualRadio;
+      h.push(box("note", "Схема из редактора и автоматическая рекомендация рассчитаны отдельно. Ниже автоподбор использует вашу геометрию и расчётные позиции узлов." +
+        (preview ? ` В вашей схеме прогнозируемая доля площади с сигналом 5 ГГц от ${f(preview.thr)} дБм составляет ${f(preview.K,1)} %. Это оценка без запаса на замирания сигнала.` : "")));
+      h.push(`<details><summary>Моя сеть · ${manual.network.length} устр.</summary>` +
+        table(["Устройство","Подключено к","Координаты, м","Порты","PoE, Вт"],manual.network.map(d => [
+         esc(d.name),esc(d.uplink==="entry"?"Ввод провайдера":labels.get(d.uplink)||"Не подключено"),
+         d.pos.map(x=>f(x,2)).join(" / "),String(d.ports),f(d.poe,1)]))+
+        (manual.issues||[]).map(t=>box("warning",esc(t))).join("")+"</details>");
+    } else if (s2.own) h.push(box("note", `Расчёт по своей планировке${q("layout")} — ${esc(s2.own)}: стены, помещения и места узлов заданы в форме. Это прогноз — проверить замерами «до» и «после» (блок H чек-листа, Ш11).`));
     if (R.flag) h.push(box("danger", esc(R.flag)));
     if (!R.robust.stable && R.robust.note) h.push(box("warning", `${esc(R.robust.note)}. Проверка: ${R.robust.variants.map(([l, v]) => `${esc(l)} → ${esc(v ?? "нет")}`).join("; ")}.`));
     if (R.seg_note) h.push(box("note", esc(R.seg_note)));

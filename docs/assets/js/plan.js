@@ -50,6 +50,8 @@
       for (const [x, y, P] of R.map.pts) out.push(`<rect x="${c(x) - st / 2}" y="${c(y) - st / 2}" width="${st + 1}" height="${st + 1}" fill="${rssiColor(P)}"/>`);
       out.push(`</g>`);
     }
+    if (R.input?.plan?.studio) for (const [x1,y1,x2,y2] of R.input.plan.outline || [])
+      out.push(`<line x1="${c(x1)}" y1="${c(y1)}" x2="${c(x2)}" y2="${c(y2)}" stroke="#304056" stroke-width="8" stroke-linecap="square"/>`);
     for (const [x1, y1, x2, y2, t] of g.walls) {
       if (t === "O") continue;
       const [w, col] = WALL[t] || [8, "#546e7a"];

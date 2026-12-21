@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const read=p=>fs.readFileSync(new URL("../"+p,import.meta.url),"utf8");
+for(const k of ['engine','glossary','plan','layout','rooms','room-network','room-netview','room-templates','calc'])await import('../docs/assets/js/'+k+'.js');
+const plans=JSON.parse(read("docs/assets/data/plans.json")),catalog=JSON.parse(read("tests/fixtures/equipment_i4.json"));
+const eng=NetEngine.create({plans,catalog}),M=RoomModel;
+NetLayout.init(plans);
+test("На пустом поле можно пристроить все восемь типов помещений",()=>{
+ const a=[];
+ for(const k of Object.keys(M.types)){a.push(M.place(a,k,a.at(-1)?.id));assert(M.valid(a));assert(M.connection(a))}
+ const b=M.magnet([a[0]],M.room("bed",2,442,1),12);
+ assert.deepEqual([b.x,b.y],[450,0]);
+});
+test("Перемещение общей стены и восстановление дверей",()=>{
+ const s=M.demo(),n=M.copy(s);n.rooms=M.resize(s.rooms,1,"e",40);
+ assert.deepEqual(n.rooms.slice(0,2).map(r=>r.w),[500,320]);
+ assert.equal(M.sum(s.rooms),M.sum(n.rooms));assert.equal(M.restoreOpenings(s,n),0);
+ assert.equal(M.validate(n).openings.length,8);
+ assert(!M.valid(M.resize(s.rooms,1,'e',40,false)));
+ const a=M.copy(s);a.rooms=M.resize(s.rooms,1,"s",25);
+ assert.deepEqual(a.rooms.map(r=>r.h),[435,435,275,275,275]);
+});
+test("Двери, окна, разделение и защита импорта",()=>{
+ const s=M.demo();assert.throws(()=>M.split(M.copy(s),1,"x",225),/проём/);
+ assert.equal(M.validate(M.divide(s,1,"x")).openings.length,8);
+ M.split(s,1,"x",100);assert.equal(M.validate(s).rooms.length,6);
+ const outside=M.walls(s.rooms).find(w=>!w.n);
+ assert.throws(()=>M.openingAt(s,outside,50,"door",90));
+ const q=M.copy(s);q.openings.push({...q.openings[0],key:99});assert.throws(()=>M.validate(q));
+ s.rooms[0].name='__proto__';assert.throws(()=>M.validate(s));
+});
+test("Г-образный план передаётся в расчёт в реальном масштабе",()=>{
+ const s=M.empty();s.rooms=[M.room("bed",1,-400,0,400,400),M.room("kitchen",2,0,0,300,400),M.room("hall",3,-400,400,400,200)];
+ const plan=M.toPlan(s,{eng,plans});assert.equal(plan.area,36);assert.equal(plan.W*plan.H,42);
+ const {p,err}=NetCalcUI.toParams({...NetCalcUI.defaults(),area:"42",plan});
+ assert.deepEqual(err,[]);const result=eng.calc(p);assert.equal(result.sh2.k,1);assert.equal(result.sh2.area,36);
+ assert(result.rec.opt);assert.equal(result.geom.W,7);assert.equal(result.geom.H,6);
+ assert(!result.map.pts.some(([x,y])=>x>4&&y>4));
+ assert.match(NetPlan.planSvg(result,result.rec.opt),/#304056/);
+ s.rooms[2].y+=5;assert.throws(()=>M.toPlan(s,{eng,plans}),/Соедините/);
+});
+test("Управление через события — создание, перетаскивание, отмена, JSON, расчёт",()=>{
+ const make=()=>{
+  const children={};return {dataset:{},events:{},style:{},clientWidth:900,clientHeight:660,classList:{toggle(){},remove(){}},
+  getBoundingClientRect:()=>({left:0,top:0}),focus(){},setPointerCapture(){},setAttribute(){},addEventListener(k,f){this.events[k]=f},
+  querySelector:k=>children[k]??=make(),querySelectorAll:()=>[],showModal(){this.open=true},close(){this.open=false}};
+ };
+ const d=make(),host=make(),form=make();form.elements={area:{},rooms:{},cls:{}};
+ let saved,run=0;
+ const ctx=vm.createContext({document:{createElement:()=>d,body:{appendChild(){}}},ResizeObserver:class{observe(){}},
+ localStorage:{getItem(){},setItem(k,v){saved=JSON.parse(v)}},setTimeout(){},clearTimeout(){},
+ RoomModel:M,RoomNetwork,RoomNetView,RoomTemplates,NetLayout:{...NetLayout,mount:()=>({value:()=>null})}});
+ vm.runInContext(read('docs/assets/js/studio.js'),ctx);
+ const ui=ctx.NetLayout.mount(host,{plans,eng,form,onChange(){},run(){run++}});
+ const click=(a,add,extra={})=>d.events.click({target:{closest:()=>({dataset:{a,add,...extra}})}});
+ const paper=d.querySelector(".rs-paper");
+ host.querySelector('[data-studio-open]').onclick();assert(d.open);assert.match(paper.innerHTML,/Гостиная/);
+ click("blank");assert.equal(saved.rooms.length,0);
+ click(null,"living");click(null,"bed");assert.equal(saved.rooms.length,2);
+ click("undo");assert.equal(saved.rooms.length,1);click("redo");
+ const original=M.copy(saved);
+ function move(selector,data,dx,dy,x=450,y=317){
+ const p={clientX:x,clientY:y,button:0,pointerId:1,preventDefault(){},target:{closest:k=>k===selector?{dataset:data}:null}};
+ paper.events.pointerdown(p);p.clientX+=dx;p.clientY+=dy;paper.events.pointermove(p);paper.events.pointerup(p);
+ }
+ move("[data-r]",{r:"1"},0,110);
+ assert.notDeepEqual(saved,original);click("undo");assert.deepEqual(saved,original);
+ const index=M.walls(saved.rooms).findIndex(w=>w.n);
+ move("[data-wall]",{wall:String(index)},23,23);
+ assert.notDeepEqual(saved,original);assert.equal(M.sum(saved.rooms),M.sum(original.rooms));click("undo");
+ click("apply");assert.equal(run,1);assert(ui.value().studio);assert.equal(ui.value().area,M.sum(original.rooms));
+ host.querySelector('[data-blank]').onclick();click("draw");move("",{},210,180,120,190);assert.equal(saved.rooms.length,1);
+
+ click("templates");assert(d.querySelector(".rs-gallery").open);
+ assert.equal(d.querySelector(".rs-cards").innerHTML.split("data-template=").length,6);
+ click(null,null,{template:"К3"});click("mirror");click("use");
+ assert.equal(saved.template,"К3");assert(saved.mirror);assert.equal(M.sum(saved.rooms),55.1);
+ click("net");
+ for(const [kind,x,y] of [["router",350,150],["switch",475,300],["ap",500,450]]){
+  click(kind);move("",{},0,0,x,y);
+ }
+ assert.deepEqual(saved.network.map(t=>t.uplink),["entry","D1","D2"]);
+ const panel=d.querySelector(".rs-edit");
+ const edit=(k,v)=>panel.events.change({target:{dataset:{netField:k},value:v}});
+ click(null,null,{devicePick:"D2"});edit("ports","16");edit("poe","80");edit("name","Шкаф 1");
+ assert.equal(saved.network[1].poe,80);assert.equal(saved.network[1].ports,16);
+ assert.match(paper.innerHTML,/Шкаф 1/);
+ const copy=JSON.stringify(saved);
+ edit("uplink","D3");assert.equal(JSON.stringify(saved),copy);
+ click("coverage");assert.match(paper.innerHTML,/rs-net-heat/);
+ const heat=paper.innerHTML.match(/rs-net-heat.*?<\/g>/)[0];
+ move("[data-device]",{device:"D3"},35,-35,500,450);
+ assert.notEqual(paper.innerHTML.match(/rs-net-heat.*?<\/g>/)[0],heat);
+ assert.notEqual(copy,JSON.stringify(saved));
+ click("undo");assert.equal(JSON.stringify(saved),copy);
+ click(null,null,{devicePick:"D2"});click("del");assert.equal(saved.network[1].uplink,"D1");
+ click("undo");click("apply");assert.equal(run,2);
+ const plan=ui.value();assert.equal(plan.network.length,3);assert.equal(plan.cls,"К3");
+ assert.equal(plan.network[1].name,"Шкаф 1");
+ const result=eng.calc(NetCalcUI.toParams({...NetCalcUI.defaults(),plan}).p);
+ assert(result.manualRadio.K>0);assert.match(NetCalcUI.render(result),/Шкаф 1/);
+ host.querySelector("[data-blank]").onclick();click("undo");assert.equal(JSON.stringify(saved),copy);
+ click("rooms");click("net");assert.match(paper.innerHTML,/data-device="D3"/);
+});
+test("Варианты К1–К5 сохраняют классы и площади после экспорта и расчёта",()=>{
+ for(const mirrored of [false,true])for(const cls of Object.keys(NetEngine.PLAN_OF)){
+  const s=RoomTemplates.make(plans,cls,mirrored);
+  s.network=RoomNetwork.add(s,"router",s.rooms[0].x+40,40);
+  const plan=M.toPlan(M.validate(JSON.parse(JSON.stringify(s))),{eng,plans});
+  const result=eng.calc(NetCalcUI.toParams({...NetCalcUI.defaults(),plan}).p);
+  assert.equal(result.sh2.cls,cls);assert.equal(result.sh2.k,1);assert(result.manualRadio.K>0);
+  assert.equal(plan.roomCount,Number(cls[1])-1);
+ }
+});

@@ -150,7 +150,7 @@
     }
     function geometry(cls, area, constr, L_W1, own) {   // own — своя планировка (layout.js) в формате plans.json, площадь W·H
       const code = own && PLD.plans[own.base] ? own.base : PLAN_OF[cls], pl = own || PLD.plans[code];
-      const S0 = own ? pl.W * pl.H : pl.area, S = area ? +area : S0, k = Math.sqrt(S / S0);
+      const S0 = own && !pl.studio ? pl.W * pl.H : pl.area, S = area ? +area : S0, k = Math.sqrt(S / S0);
       const sc = (p) => [pyRound(p[0] * k, 3), pyRound(p[1] * k, 3)];
       const g = { cls, plan: code, own: !!own, title: pl.title || "Своя планировка", area: S, area_plan: S0, k, W: pl.W * k, H: pl.H * k, constr: constr || code.slice(-1),
         rooms: pl.rooms.map(([n, t, rs]) => [n, t, rs.map((r) => r.map((c) => c * k))]),
@@ -730,6 +730,14 @@
       const wt = {};
       for (const w of g.walls) if (w[4] !== "O" && g.WT[w[4]]) wt[w[4]] = g.WT[w[4]].map((x) => pyRound(x, 1));
       R.geom = { W: pyRound(g.W, 2), H: pyRound(g.H, 2), pos: g.pos, rooms: g.rooms, walls: g.walls, title: g.title, constr: g.constr, own: g.own, wt };
+      // Ручное размещение оцениваем с текущими потерями стен независимо от подбора.
+      if (own?.studio && own.manualNetwork) {
+        const aps = own.network.filter(d => d.type === "router" || d.type === "ap").map(d => d.pos);
+        if (aps.length) {
+          const v = preview(q, aps);
+          R.manualRadio = { K: v.K, Kliv: v.Kliv, thr: v.thr };
+        }
+      }
       return R;
     }
     return { calc, K1MAX, catalog: CAT, plans: PLD, medianPrice, userItem, classify, breq, Ldop, preview, why };
