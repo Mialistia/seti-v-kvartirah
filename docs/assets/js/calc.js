@@ -1,6 +1,6 @@
 // Калькулятор подбора — интерфейс страницы docs/calculator.md.
 // Форма повторяет поля чек-листа обследования (коды A1–G3), расчёт — движок И4 (engine.js, шаги Ш2–Ш12).
-// Данные: ../data/plans.json (типовые планы И2) и ../data/equipment.json (база Notion «Оборудование К Телеком»),
+// Данные: ../data/plans.json (типовые планы И2) и ../data/equipment.json (локальный каталог оборудования),
 // пути считаются от адреса calc.js. Функции без DOM (toParams, render, planSvg) проверяются в tests/calc.test.mjs.
 // Подсказки «?» к терминам — glossary.js (подключается до calc.js; без него калькулятор работает без подсказок).
 // План квартиры, карта RSSI и легенда (цвета и толщина стен) — plan.js (подключается до calc.js).
@@ -34,7 +34,7 @@
 
   // ---------------------------------------------------------------- поля формы → параметры движка
   function defaults() {
-    return { rooms: "2", area: "", cls: "", constr: "", L_W1: "", tariff: "500", entry_at: "прихожая", iptv: false, cable_ok: true, pl_mbps: "",
+    return { rooms: "2", area: "", cls: "", constr: "", L_W1: "", tariff: "500", entry_at: "прихожая", iptv: false, cable_ok: true, pl_mbps: "", pl_cost: null,
       air160: true, dev: { ...DEV_FORM }, need6: false, vpn: false, level: "2", budget: "", user: [] };
   }
   function userParams(u) {   // своё оборудование (G3): обязательные поля и то, что указано; остальное движок оценит по классу
@@ -66,6 +66,7 @@
     if (fm.constr) p.constr = fm.constr;
     const lw = rng("L_W1", "B1 «Потери несущей стены, дБ»", 1, 40); if (lw !== null) p.L_W1 = lw;
     const pl = rng("pl_mbps", "D4 «Тест Powerline, Мбит/с»", 1, 2500); if (pl !== null) p.pl_mbps = pl;
+    const price = rng("pl_cost", "D5 «Комплект Powerline, ₽»", 0, 10000000); if (price !== null) p.pl_cost = price;
     const b = rng("budget", "G2 «Бюджет, ₽»", 1, 10000000); if (b !== null) p.budget = b;
     for (const k of DEV_KEYS) {
       const v = num(fm.dev?.[k]);
@@ -193,7 +194,8 @@
     const o = s ? s.x : null, P = s ? s.P : R, h = [];
     const sg = (v, nd) => (v < 0 ? "−" : "+") + f(Math.abs(v), nd);
     if (o) {
-      h.push(`<p class="nc-pv-cost"><small><b>${esc(pvLabel(R, s))}</b> — ${esc(o.name)} × ${o.n}, схема ${esc(o.arch)}${q("arch")}: стоимость ${rub(o.capex)}${q("capex")} (оборудование ${rub(o.eq)} + монтаж), электроэнергия за 5 лет ${rub(o.opex)}${q("opex")}, ` +
+      if (o.incomplete) h.push(box("warning", "Смета неполная. Для учёта адаптеров Powerline и патч-кордов укажите цену всего комплекта в D5."));
+      h.push(`<p class="nc-pv-cost"><small><b>${esc(pvLabel(R, s))}</b> — ${esc(o.name)} × ${o.n}, схема ${esc(o.arch)}${q("arch")}: стоимость ${rub(o.capex)}${q("capex")} (оборудование ${rub(o.eq)}${o.plCost ? `, включая комплект Powerline ${rub(o.plCost)}` : ""} + монтаж), электроэнергия за 5 лет ${rub(o.opex)}${q("opex")}, ` +
         `TCO 5 лет ${rub(o.tco)}${q("tco")}, ${f(o.rub_m2)} ₽/м²${q("rubm2")}; запас к KPI${q("margin")}: P<sub>z</sub> ${sg(o.margin.Pz, 1)} дБ, TCP × ${f(o.margin.TCP, 2)}, ёмкость C${q("c")} × ${f(o.margin.C, 2)}.` +
         `${s.m === "own" && R.kt.best ? " Рекомендация не меняется — это просмотр другого варианта." : ""}</small></p>`);
     }
@@ -203,6 +205,7 @@
       h.push(table([`Узел${q("node")}`, "Роль", "Координаты, м", "Помещение"], o.aps.map((p, i) => [String(i + 1), esc(P.sh6.roles[i]), `${f(p[0], 2)}; ${f(p[1], 2)}`, esc(roomAt(R.geom, p))])));
       h.push(`<ul>${P.sh7.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`);
       if (P.sh8.length) h.push(table(["№", "Откуда", "Куда", "Длина, м", `Кабель${q("cable")}`, "Трасса"], P.sh8.map((c) => [c.n, esc(c.frm), esc(c.to), f(c.L), esc(c.cat), esc(c.route)])));
+      else if (o.arch === "В-PL") h.push("<p>Между комнатами используется электропроводка. Подключите узлы к адаптерам короткими патч-кордами.</p>");
       else h.push(`<p>Кабель прокладывать не нужно.</p>`);
       h.push(`<h3>Паспорт сети: что проверить замером (Ш11–Ш12)</h3>`);
       h.push(table(["Помещение", `Точка замера (центр), м${q("passport")}`, `Ожидаемый уровень 5 ГГц, дБм${q("rssi")}`], P.sh12.points.map((pt) => [esc(pt.room), `${f(pt.x, 2)}; ${f(pt.y, 2)}`, f(pt.P, 1)])));
@@ -243,10 +246,10 @@
       const x = kt.best, v = kt.rows.find((r) => r.card === x), also = v ? v.roles.filter((r) => r !== "opt") : [];
       const why = kt.fb ? esc(kt.why) : "наибольший балл S среди моделей К Телеком" + (also.length ? ` — он же ${also.map((r) => (r === "eco" ? "самый экономичный" : "самый быстрый")).join(" и ")}` : "");
       h.push(`<p class="nc-best">${kt.fb ? `<span class="nc-badge nc-cond">условно</span> <b>Ближайший вариант К Телеком</b>${q("near")}` : `<span class="nc-badge">★ Рекомендуем</span> <b>Оптимальный</b>${q("opt")}`}: ` +
-        `<b>${esc(x.name)} × ${x.n}</b>, схема ${esc(x.arch)} — ${esc(NE.ARCH_NAME[x.arch])}; TCP<sub>z</sub> ${f(x.TCPz)} Мбит/с, K ${f(kOf(x, lv), 1)} %, TCO 5 лет ${rub(x.tco)}${isNum(x.S) ? `, S ${f(x.S, 3)}` : ""}. ` +
+        `<b>${esc(x.name)} × ${x.n}</b>, схема ${esc(x.arch)} — ${esc(NE.ARCH_NAME[x.arch])}; TCP<sub>z</sub> ${f(x.TCPz)} Мбит/с, K ${f(kOf(x, lv), 1)} %, TCO 5 лет ${x.incomplete ? "от " : ""}${rub(x.tco)}${isNum(x.S) ? `, S ${f(x.S, 3)}` : ""}. ` +
         `Почему: ${why}.${kt.fb ? " Если вариант не устраивает — проконсультируйтесь со специалистом К Телеком." : ""}</p>`);
     } else if (R.rank.length) h.push(box("warning", `в парке К Телеком нет подходящей модели — см. «Все подходящие варианты» ниже; план и паспорт сети показаны для лучшего варианта с рынка (${esc(R.rec.opt.name)}). Проконсультируйтесь со специалистом К Телеком.`));
-    if (!R.rank.length && !kt.rows.length) h.push(box("danger", "Ни один вариант из каталога не выполняет KPI уровня."));
+    if (!R.rank.length && !kt.rows.length) h.push(box("danger", "Ни один вариант из каталога не прошёл все условия подбора."));
     const be = R.best_effort;
     if (be) h.push(box("warning", `${esc(be.why)}. Лучший вариант: ${esc(be.name)} (${esc(be.src)}), ${esc(be.arch)}, TCP<sub>z</sub> ${f(be.TCPz)} Мбит/с, P<sub>z</sub> ${f(be.Pz, 1)} дБм.` +
       (be.cond && !R.input.pl_mbps ? " Проведите тест Powerline, укажите результат в поле D4 и пересчитайте." : "")));
@@ -270,7 +273,7 @@
     h.push(`<p><small>k1 — скорость, k2 — покрытие, k3 — проводная часть, k4 — функции, k5 — стоимость (И4, формула 10); веса AHP${q("ahp")} уровня «${esc(kpi.name)}». Сортировка — кнопки ↕ в заголовках столбцов.</small></p></details>`);
     h.push(`<details><summary>Исключённые модели (${R.excluded.length})</summary><ul>${R.excluded.map((x) => `<li>${esc(x.name)} <small>(${esc(x.src)})</small> — ${x.why.map(esc).join("; ")}</li>`).join("")}</ul></details>`);
     h.push(`<p class="nc-foot"><small>Каталог: ${R.counts.total} моделей${meta.kt !== undefined ? ` (парк К Телеком — ${meta.kt})` : ""}, данные на ${dmy(meta.updated)}; подошло ${R.counts.passed}, из парка ${R.counts.passed_kt}. ` +
-      `Расчёт — ${esc(R.version)}; это прогноз по типовому плану, итог проверяется замером «после» (Ш11)${q("passport")}.</small></p>`);
+      `Расчёт — ${esc(R.version)}; это прогноз по выбранному плану, итог проверяется замером «после» (Ш11)${q("passport")}.</small></p>`);
     return h.join("\n");
   }
   function roomAt(g, p) {
@@ -288,7 +291,7 @@
 
   // ---------------------------------------------------------------- страница
   const SRC = document.currentScript && document.currentScript.src;   // адрес calc.js — от него ищем ../data/*.json
-  const getJson = (name) => fetch(new URL("../data/" + name, SRC || location.href)).then((r) => { if (!r.ok) throw new Error(name + ": " + r.status); return r.json(); });
+  const getJson = (name) => root.SetiOfflineData?.[name] ?? fetch(new URL("../data/" + name, SRC || location.href)).then((r) => { if (!r.ok) throw new Error(name + ": " + r.status); return r.json(); });
   let eng = null, meta = {}, users = [], lastR = null, ownPending = false, LAY = null;   // LAY — блок «Планировка» (layout-ui.js)
 let printClosed = [];
 root.addEventListener("beforeprint", () => { printClosed = openPrintDetails(document); });
@@ -311,6 +314,7 @@ ${row("C3", "Место ввода кабеля", `<select name="entry_at">${opt
 ${row("C4", "Нужно IPTV" + q("func"), `<input name="iptv" type="checkbox">`)}
 ${row("D3", "Можно проложить кабель" + q("cable"), `<select name="cable_ok">${opt("1", "да (плинтус, кабель-канал)", true)}${opt("", "нет")}</select>`)}
 ${row("D4", "Тест Powerline между точками, Мбит/с" + q("pl"), `<input name="pl_mbps" type="number" min="1" max="2500" placeholder="не проводился">`, "если кабель нельзя")}
+${row("D5", "Стоимость адаптеров Powerline и патч-кордов, ₽" + q("pl"), `<input name="pl_cost" type="number" min="0" max="10000000" placeholder="цена неизвестна">`, "за весь комплект, 0 — уже есть")}
 </fieldset>
 <fieldset><legend>Радиообстановка (E)</legend>
 ${row("E2", "Свободны каналы 36–64 (5 ГГц)" + q("ch"), `<select name="air160">${opt("1", "да — на премиальном уровне 160 МГц", true)}${opt("", "нет — 80 МГц")}</select>`, "по анализатору Wi-Fi")}
@@ -351,7 +355,7 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
   function readForm(fe) {
     const v = (n) => fe.elements[n].value, c = (n) => fe.elements[n].checked;
     const fm = { rooms: v("rooms"), area: v("area"), cls: v("cls"), constr: v("constr"), L_W1: v("L_W1"), tariff: v("tariff"), entry_at: v("entry_at"),
-      iptv: c("iptv"), cable_ok: !!v("cable_ok"), pl_mbps: v("pl_mbps"), air160: !!v("air160"), need6: c("need6"), vpn: c("vpn"), level: v("level"),
+      iptv: c("iptv"), cable_ok: !!v("cable_ok"), pl_mbps: v("pl_mbps"), pl_cost: v("pl_cost"), air160: !!v("air160"), need6: c("need6"), vpn: c("vpn"), level: v("level"),
       budget: v("budget"), dev: {}, user: users, plan: LAY ? LAY.value() : null, planErr: LAY ? LAY.errors() : [] };
     for (const k of DEV_KEYS) fm.dev[k] = v("dev_" + k);
     return fm;

@@ -118,7 +118,7 @@
     function side(p) {
       const h = [], v = S.net.coverage ? pv(p) : null;
       h.push(`<h3>Сетевое оборудование</h3><div class="kq-chips" role="group" aria-label="Тип устройства">${types.map(([k, n]) => `<button type="button" class="kq-chip" data-act="devtype" data-t="${k}" aria-pressed="${S.net.deviceType === k}">${n}</button>`).join("")}</div>`);
-      h.push(`<p class="kq-note">Нажмите на план, чтобы добавить устройство. R — основной роутер, SW — коммутатор, AP — точка доступа. Линии показывают uplink.</p><p>${B("devadd", "Добавить в центр комнаты")}</p>`);
+      h.push(`<p class="kq-note">Нажмите на план, чтобы добавить устройство. R — основной роутер, SW — коммутатор, AP — точка доступа. Линии показывают uplink. Эти устройства служат для эскиза. Подбор использует стены и расчётные места узлов, отмеченные на плане.</p><p>${B("devadd", "Добавить в центр комнаты")}</p>`);
       h.push(`<h4>Покрытие 5 ГГц</h4><label class="kq-chk"><input type="checkbox" class="kq-coverage"${S.net.coverage ? " checked" : ""}> показать поле покрытия</label>`);
       h.push(`<div class="kq-chips" role="group" aria-label="Активные узлы">${[["all", "Все узлы"], ["center", "Только Ц"], ["entry", "У ввода"]].map(([k, n]) => `<button type="button" class="kq-chip" data-act="netmode" data-t="${k}" aria-pressed="${S.net.mode === k}">${n}</button>`).join("")}</div>`);
       if (v) {

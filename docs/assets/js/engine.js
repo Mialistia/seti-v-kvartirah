@@ -1,17 +1,17 @@
-// Расчёт по методике И4 «Методика и алгоритм подбора оборудования» — перенос эталона engine_i4.py 1.0 (отчёт И4).
+// Расчёт по методике И4 «Методика и алгоритм подбора оборудования» — перенос эталона engine_i4.py 1.6 (отчёт И4).
 // Шаги: Ш2 классификация и I_сл → Ш3 требования (B_треб, KPI) → Ш4 покрытие (4.5), K_пок (4.12), запас (4.9) →
 // Ш5 дерево архитектур → Ш6 размещение → Ш7 частотный план → Ш8 кабельный журнал → Ш9 подбор моделей
 // (фильтры, KPI, AHP, TCO 4.19) → Ш12 паспорт сети (прогноз для проверки Ш11).
-// Данные: docs/assets/data/plans.json (типовые планы И2), docs/assets/data/equipment.json (база Notion «Оборудование К Телеком»).
+// Данные: docs/assets/data/plans.json (типовые планы И2), docs/assets/data/equipment.json (локальный каталог оборудования).
 // Совпадение с эталоном на Python — 31 контрольный пример (tests/fixtures/cases_i4_base.json, cases_i4_spec.json; tests/engine.test.mjs).
 (function (root) {
   "use strict";
-  const VERSION = "engine_i4 1.5 (04.11.2026)";   // 1.1: тип устройства «ПК» (форма калькулятора); 1.2: варианты К Телеком «Эконом / Оптимальный / Премиум» (R.kt); 1.3: R.planFor — план и Ш6–Ш8, Ш12 для любого варианта, R.geom.wt — потери стен плана; 1.4: своя планировка q.plan (layout.js), код со «*»; 1.5: preview / why — предпросмотр сигнала в планировщике квартиры (layout-network.js); расчёт И4 не изменился
-  const REF_VERSION = "engine_i4 1.0 (04.11.2026)";   // версия эталона на Python (tests/fixtures): 31 пример И4
+  const VERSION = "engine_i4 1.6 (21.12.2026)";
+  const REF_VERSION = VERSION;
   // ---------------------------------------------------------------- константы (источники — отчёт И4, табл. 2)
   const BANDS = { "2,4": 2437.0, "5": 5500.0, "6": 6200.0 };      // центральные частоты расчёта, МГц
   const BI = { "2,4": 0, "5": 1, "6": 2 };                         // индекс диапазона в таблице потерь стен
-  const EIRP_DEF = { "2,4": 20.0, "5": 23.0, "6": 23.0 };          // ЭИИМ по умолчанию, дБм (Notion «Радиопараметры по умолчанию (И4)»)
+  const EIRP_DEF = { "2,4": 20.0, "5": 23.0, "6": 23.0 };          // ЭИИМ по умолчанию, дБм (Радиопараметры по умолчанию (И4))
   const EIRP_MAX = { "2,4": 20.0, "5": 23.0, "6": 23.0 };          // нормы РФ (решения ГКРЧ), дБм
   const SIG = 5.01;                                                // СКО затенения, дБ (И2)
   const Z = { K90: 1.28, K95: 1.645 };
@@ -41,7 +41,7 @@
   const SEG_CAP = { 1: Q_SEG[1], 2: Q_SEG[2], 3: null };          // бюджет — I–II, оптимальный — I–III, премиум — I–IV
   const CLASS_AREA = { "К1": [20, 35], "К2": [30, 45], "К3": [45, 65], "К4": [60, 90], "К5": [90, 200] };
   const PLAN_OF = { "К1": "К1-С-М", "К2": "К2-Л-П", "К3": "К3-Р-П", "К4": "К4-У-М", "К5": "К5-Е-М" };
-  // пользовательское оборудование: R_PHY 5 ГГц, ширина канала, NSS, Вт (Notion «Радиопараметры по умолчанию (И4)»)
+  // пользовательское оборудование: R_PHY 5 ГГц, ширина канала, NSS, Вт (Радиопараметры по умолчанию (И4))
   const CLASS_DEF = { N300: [300, 40, 2, 4], AC750: [433, 80, 1, 5], AC1200: [867, 80, 2, 6], AC1300: [867, 80, 2, 6],
     AX1500: [1201, 80, 2, 6], AX1800: [1201, 80, 2, 6], AX3000: [2402, 160, 2, 7], AX5400: [2402, 160, 2, 10],
     AX6000: [2402, 160, 2, 10], BE3600: [2882, 160, 2, 8], BE5000: [2882, 160, 2, 9], BE6500: [2882, 160, 2, 12],
@@ -258,7 +258,7 @@
       const pos = g.pos, rt = entryAt === "центр" ? pos.center : pos.entry, s = pos.sat;
       if (arch === "А") return [[rt], [0]];
       if (arch === "Б") return [[pos.center], [cable(pos.entry, pos.center)]];
-      if (arch.startsWith("В")) return [[rt, s[0]], [0, arch === "В-радио" ? 0 : cable(rt, s[0])]];
+      if (arch.startsWith("В")) return [[rt, s[0]], [0, arch === "В-кабель" ? cable(rt, s[0]) : 0]];
       return [[rt, s[0], s[1]], [0].concat(arch === "Г-радио" ? [0, 0] : [cable(rt, s[0]), cable(rt, s[1])])];
     }
     function archAllowed(g, arch, q) {
@@ -283,7 +283,7 @@
         for (let i = 1; i < Ps.length; i++) if (Ps[i][j] > v) { v = Ps[i][j]; b = i; }
         P[j] = v; srv[j] = b;
       }
-      const out = { arch, aps, cable: cab, L: sumArr(cab), band };
+      const out = { arch, aps, cable: cab, L: sumArr(cab), band, width: nodes[0].w, eirp5: nodes[0].E };
       const share = (thr) => { let c = 0; for (let j = 0; j < n; j++) if (P[j] >= thr) c++; return c / n * 100; };
       out.K = share(P_THR); out.K90 = share(P_THR + Z.K90 * SIG); out.K95 = share(P_THR + Z.K95 * SIG);
       out.rooms = {};
@@ -428,36 +428,46 @@
         for (const arch of ORDER) {
           if (nodesOf(arch) !== n || !archAllowed(g, arch, q)) continue;
           const o = evaluate(g, arch, Array(n).fill(nodes1), lv, q.entry_at, q.pl_mbps);
-          if (o.ok && !o.conditional) {
-            const runs = o.cable.filter((c) => c).length, buy = kits - (e.owned ? 1 : 0);   // своё оборудование: первый узел уже есть
-            Object.assign(o, { n, kits, buy, cost: tco(buy * e.price, o.L, runs, n, e.pw) });
-            return [o, null];
-          }
-          if (o.ok && o.conditional && bestFail === null) bestFail = { ...o, n, kits };
-          if (bestFail === null || cmpKey([o.level, o.TCPz], [bestFail.level, bestFail.TCPz]) > 0) bestFail = { ...o, n, kits };
+          const buy = kits - (e.owned ? 1 : 0);
+          const plCost = arch === "В-PL" ? q.pl_cost ?? null : 0;
+          const cost = tco(buy * e.price + (plCost ?? 0), o.L, o.cable.filter(Boolean).length, n, e.pw);
+          Object.assign(o, { n, kits, buy, cost, plCost });
+          o.fails.push(...capacityIssues(o, q));
+          if (o.conditional) o.fails.push("нужен тест Powerline в D4");
+          if (q.budget && cost.capex > q.budget) o.fails.push(`CAPEX ${fmt(cost.capex, 0)} ₽ > бюджета ${fmt(q.budget, 0)} ₽`);
+          if (q.budget && plCost === null) o.fails.push("для проверки бюджета нужна стоимость Powerline в D5");
+          if (!o.fails.length) return [o, null];
+          // Сохраняем причину отказа, но продолжаем перебор схем для этой модели.
+          const rankFail = (x) => [x.ok, x.level, x.TCPz];
+          if (!bestFail || cmpKey(rankFail(o), rankFail(bestFail)) > 0) bestFail = o;
         }
       }
       return [null, bestFail];
     }
-    const capacityOk = (o, q) => o.C >= q._Beff && (isNone(o.pl) || o.pl >= q._Beff);   // дерево: Powerline-тест ≥ B_эфф
+    function capacityIssues(o, q) {
+      const issues = [];
+      if (o.C < q._Beff) issues.push(`C ${fmt(o.C, 0)} < B_эфф ${fmt(q._Beff, 0)}`);
+      if (!isNone(o.pl) && o.pl < q._Beff) issues.push(`Powerline ${fmt(o.pl, 0)} < B_эфф ${fmt(q._Beff, 0)}`);
+      return issues;
+    }
     function refTree(g, q, lv) {   // Ш5: эталонный узел (AX3000 80 МГц; премиум — BE3600 160 МГц, LAN 2,5 Гбит/с)
       const ref = { std: lv === 3 ? 7 : 6, nss: 2, ch: 160, wan: lv === 3 ? 2500 : 1000, lan25: lv === 3, eirp: {}, bands: ["2,4", "5"] };
       const nref = nodeParams(ref, lv, "5"), tree = [];
       let archRef = null;
       for (const arch of ORDER) {
         if (!archAllowed(g, arch, q)) { tree.push({ arch, skip: true }); continue; }
-        const n = nodesOf(arch), o = evaluate(g, arch, Array(n).fill(nref), lv, q.entry_at, q.pl_mbps), cok = capacityOk(o, q);
-        tree.push({ arch, skip: false, ok: o.ok && cok, cond: o.conditional, fails: o.fails.concat(cok ? [] : [`C ${fmt(o.C, 0)} < B_эфф ${fmt(q._Beff, 0)}`]),
+        const n = nodesOf(arch), o = evaluate(g, arch, Array(n).fill(nref), lv, q.entry_at, q.pl_mbps), issues = capacityIssues(o, q);
+        tree.push({ arch, skip: false, ok: o.ok && !issues.length, cond: o.conditional, fails: o.fails.concat(issues),
           K90: pyRound(o.K90, 1), K95: pyRound(o.K95, 1), Pz: pyRound(o.Pz, 1), TCPz: pyRound(o.TCPz), C: pyRound(o.C), L: o.L, level: o.level, bh: o.bh });
         if (archRef === null && tree[tree.length - 1].ok && !o.conditional) archRef = { ...o, n };
       }
       return [tree, archRef];
     }
     function freqPlan(o, lv) {
-      const w = lv === 3 && o.TCPz > 720 ? 160 : 80;
+      const w = o.width;
       const p = ["2,4 ГГц: 20 МГц, каналы 1 / 6 / 11 (наименее загруженный по обзору эфира), ЭИИМ ≤ 20 дБм",
         `5 ГГц: ${w} МГц; ${w === 160 ? "каналы 36–64 (160 МГц — только при свободном эфире)" : "блоки 36–48, 52–64, 132–144 или 149–161"}; ЭИИМ ≤ 23 дБм; полоса 5470–5650 МГц (каналы 100–128) в РФ не выделена`];
-      if (o.n > 1) p.push("Mesh: один SSID, 802.11k/v; " + (o.arch.endsWith("радио") ? "один канал 5 ГГц для всех узлов (беспроводной backhaul)" : "узлы на разных непересекающихся каналах 5 ГГц (кабельный backhaul)"));
+      if (o.n > 1) p.push("Mesh: один SSID, 802.11k/v; " + (o.arch.endsWith("радио") ? "один канал 5 ГГц для всех узлов (беспроводной backhaul)" : o.arch === "В-PL" ? "связь через электропроводку (Powerline), проверьте скорость между розетками" : "узлы на разных непересекающихся каналах 5 ГГц при наличии свободных каналов (кабельный backhaul)"));
       p.push("WPA3 (или WPA2/WPA3 Transitional), WPS выключен, пароль администратора сменён, прошивка обновлена", "отдельный SSID/VLAN для гостей и IoT" + (lv === 3 ? " (обязательно для премиума)" : ""));
       return p;
     }
@@ -472,7 +482,7 @@
     }
     function passport(g, o, lv) {   // прогноз для проверки (Ш11): уровень в центрах жилых помещений, TCP в худшей зоне
       const out = roomCenters(g).map(([room, x, y]) => ({ room, x: pyRound(x, 2), y: pyRound(y, 2),
-        P: pyRound(Math.max(...o.aps.map((a) => rssi(g, a, "5", null, [x], [y])[0])), 1) }));
+        P: pyRound(Math.max(...o.aps.map((a) => rssi(g, a, "5", o.eirp5, [x], [y])[0])), 1) }));
       return { points: out, Pz: o.Pz, TCPz: o.TCPz, kpi: LEVELS[lv].name };
     }
     function coverage(g, aps, E) {   // карта RSSI 5 ГГц рекомендованного варианта (для рисунка на сайте)
@@ -510,6 +520,7 @@
     // ---------------------------------------------------------------- главный расчёт
     function calc(params) {
       const q = { ...JSON.parse(JSON.stringify(DEFAULTS)), ...(params || {}) };
+      if (!isNone(q.pl_cost) && (!Number.isFinite(q.pl_cost) || q.pl_cost < 0)) throw new Error("Проверьте стоимость Powerline");
       const lv = parseInt(q.level, 10), L = LEVELS[lv];
       const R = { version: VERSION, input: JSON.parse(JSON.stringify(q)) };
       D_EIRP = +(q.d_eirp || 0.0); AIR160 = q.air160 === undefined ? true : !!q.air160;
@@ -562,11 +573,9 @@
       for (const e of items) {
         const rs = filters(e, q, lv);
         if (rs.length && e.src !== "Пользователь") { excl.push({ id: e.id, name: e.name, src: e.src, why: rs }); continue; }
-        let [o, bf] = runModel(g, e, q, lv);
-        if (o !== null && !capacityOk(o, q)) { bf = { ...o, fails: o.fails.concat([`C ${fmt(o.C, 0)} < B_эфф ${fmt(q._Beff, 0)}`]) }; o = null; }
-        if (o !== null && q.budget && o.cost.capex > q.budget) { bf = { ...o, fails: [`CAPEX ${fmt(o.cost.capex, 0)} > бюджета ${fmt(+q.budget, 0)}`] }; o = null; }
+        const [o, bf] = runModel(g, e, q, lv);
         if (o === null || rs.length) {
-          let why = rs.concat(bf && !rs.length ? [`KPI не выполнены ни в одной архитектуре: лучший уровень ${bf.level} (${bf.arch})`].concat(bf.fails.slice(0, 2)) : []);
+          let why = rs.concat(bf && !rs.length ? [`нет подходящей схемы, ближайшая — ${bf.arch}`].concat(bf.fails.slice(0, 2)) : []);
           if (o !== null && rs.length) why = rs;
           if (e.src === "Пользователь" && configs(e).length === 1) why = why.concat(["Mesh-экосистема не указана — варианты из 2–3 узлов не рассчитывались"]);
           excl.push({ id: e.id, name: e.name, src: e.src, why, best: !bf ? null : { arch: bf.arch, level: bf.level, TCPz: pyRound(bf.TCPz), Pz: pyRound(bf.Pz, 1), cond: !!bf.conditional },
@@ -606,11 +615,11 @@
         const notes = notesOf(e, q)
           .concat(SEG_CAP[lv] && cs.eq > SEG_CAP[lv] ? [`выше ценового сегмента уровня (${fmt(SEG_CAP[lv], 0)} руб.)`] : [])
           .concat(e.src === "Пользователь" ? ["пользовательское" + (e.owned ? ": первый узел уже есть" : "") + (e.price_est && (o.buy === undefined ? 1 : o.buy) ? `; цена узла ${fmt(e.price, 0)} руб. — медиана рынка (оценка)` : "")] : [])
-          .concat(o.pl ? [`Powerline: пропускная способность ${Math.trunc(o.pl)} Мбит/с по тесту; стоимость адаптеров не учтена`] : [])
+          .concat(o.arch === "В-PL" ? [isNone(o.plCost) ? "Смета неполная. Цена адаптеров и коротких кабелей Powerline не указана." : `Комплект Powerline с кабелями учтён в стоимости оборудования (${fmt(o.plCost, 0)} ₽)`] : [])
           .concat(e.estimate ? ["оценка: " + e.est_fields.join(", ")] : [])
           .concat(e.warn || []);
         return { role, id: e.id, name: e.name, src: e.src, type: e.type, wifi: e.wifi, cls: e.cls, n: o.n, kits: o.kits,
-          arch: o.arch, arch_name: ARCH_NAME[o.arch], aps: o.aps, cable: o.cable, L: o.L, K90: pyRound(o.K90, 1), K95: pyRound(o.K95, 1),
+          arch: o.arch, arch_name: ARCH_NAME[o.arch], width: o.width, eirp5: o.eirp5, plCost: o.plCost, incomplete: o.plCost === null, aps: o.aps, cable: o.cable, L: o.L, K90: pyRound(o.K90, 1), K95: pyRound(o.K95, 1),
           Pz: pyRound(o.Pz, 1), Pz_room: o.Pz_room, SNRz: pyRound(o.SNRz, 1), TCPz: pyRound(o.TCPz), C: pyRound(o.C), bh: o.bh, rooms: o.rooms,
           margin: { Pz: pyRound(o.Pz - L.Pz, 1), TCP: pyRound(o.TCPz / L.TCP, 2), C: pyRound(o.C / Math.max(q._Beff, 1e-9), 2) },
           price: e.price, buy, eq: cs.eq, capex: pyRound(cs.capex), opex: pyRound(cs.opex), tco: pyRound(cs.tco),
@@ -646,12 +655,11 @@
         }
         if (fb.length) {
           const [e, x, ok] = maxBy(fb, (t) => [t[2], t[1].level, t[1].TCPz, -t[0].price]);
-          const stdOnly = ok && e.std < L.std;
-          const why = stdOnly ? `в парке К Телеком нет модели стандарта Wi-Fi ${L.std} (требование уровня «${L.name}»); ближайший вариант парка выполняет остальные KPI`
-            : `модели парка К Телеком не выполняют KPI уровня «${L.name}» в допустимых архитектурах; лучший вариант парка — уровень ${x.level}${x.conditional ? " (условно: Powerline после теста)" : ""}`;
+          const reasons = [...(e.std < L.std ? [`у модели ${e.wifi}, требуется Wi-Fi ${L.std}`] : []), ...x.fails];
+          const why = `Ближайший вариант не подходит, поскольку ${reasons.join(", ")}`;
           rec.kt_fallback = { id: e.id, name: e.name, wifi: e.wifi, n: x.n, arch: x.arch, TCPz: pyRound(x.TCPz), Pz: pyRound(x.Pz, 1), level: x.level, kpi_ok: ok,
             conditional: !!x.conditional, why };
-          fbSel = { e, x, why, ok, stdOnly };
+          fbSel = { e, x, why };
         }
       }
       R.rec = rec;
@@ -659,8 +667,8 @@
         const be = excl.filter((x) => x.best);
         if (be.length) {
           const x = maxBy(be, (t) => [t.best.level, t.best.TCPz]), cnd = x.best.cond;
-          R.best_effort = { name: x.name, src: x.src, ...x.best, why: `ни один вариант не выполняет KPI уровня «${L.name}»; ` +
-            (cnd ? `условный вариант — ${ARCH_NAME[x.best.arch]}: нужен тест Powerline ≥ ${fmt(q._Beff, 0)} Мбит/с (B_эфф)` : `максимально достижимый уровень — ${x.best.level}`) };
+          R.best_effort = { name: x.name, src: x.src, ...x.best, why: `нет подходящего варианта для уровня «${L.name}»; ` +
+            (cnd ? `условный вариант — ${ARCH_NAME[x.best.arch]}: нужен тест Powerline ≥ ${Math.ceil(q._Beff)} Мбит/с (B_эфф)` : x.why.join(", ")) };
         }
       }
       R.rank = cand.map((c) => ({ id: c.e.id, name: c.e.name, src: c.e.src, n: c.o.n, arch: c.o.arch, TCPz: pyRound(c.o.TCPz), Pz: pyRound(c.o.Pz, 1),
@@ -687,15 +695,9 @@
           for (const [c, roles] of grp) out.rows.push(row(c, roles));
           out.best = out.rows.find((x) => x.roles.includes("opt")).card;
         } else if (fbSel) {
-          const { e, x } = fbSel, o = x.cost ? x : { ...x, buy: x.kits, cost: tco(x.kits * e.price, x.L, x.cable.filter((v) => v).length, x.n, e.pw) };
+          const { e, x: o, why } = fbSel;
           const crd = card({ e, o }, "условно");
           out.rows.push(row({ e, o }, ["fb"], crd));
-          let why = fbSel.why;   // KPI выполнены, но вариант не прошёл по ёмкости или бюджету — назвать настоящую причину
-          if (fbSel.ok && !fbSel.stdOnly) {
-            const rs = (capacityOk(o, q) ? [] : [`ёмкость C ${fmt(o.C, 0)} < B_эфф ${fmt(q._Beff, 0)} Мбит/с`])
-              .concat(q.budget && o.cost.capex > q.budget ? [`CAPEX ${fmt(o.cost.capex, 0)} руб. больше бюджета ${fmt(+q.budget, 0)} руб.`] : []);
-            if (rs.length) why = `модели парка К Телеком не проходят подбор: ${rs.join("; ")}; ближайший вариант парка выполняет KPI уровня «${L.name}»`;
-          }
           Object.assign(out, { best: crd, fb: true, why });
         }
         return out;
@@ -704,11 +706,11 @@
       R.kt = ktVariants();
       R.counts = { total: items.length, passed: cand.length, passed_kt: kt.length, excluded: excl.length };
       // Ш6–Ш8, Ш12 для рекомендованного варианта
-      const planOf = (o, e) => ({ sh6: { aps: o.aps, roles: ["корневой узел"].concat(Array.from({ length: o.n - 1 }, (_, i) => "спутник " + (i + 1))), cable: o.cable },
-        sh7: freqPlan(o, lv), sh8: cableJournal(g, o, q), sh12: passport(g, o, lv), map: coverage(g, o.aps, nodeParams(e, lv, "5").E) });
-      if (rec.opt) Object.assign(R, planOf(rec.opt, optCand.e));
+      const planOf = (o) => ({ sh6: { aps: o.aps, roles: ["корневой узел"].concat(Array.from({ length: o.n - 1 }, (_, i) => "спутник " + (i + 1))), cable: o.cable },
+        sh7: freqPlan(o, lv), sh8: cableJournal(g, o, q), sh12: passport(g, o, lv), map: coverage(g, o.aps, o.eirp5) });
+      if (rec.opt) Object.assign(R, planOf(rec.opt));
       // в парке нет подходящей модели: план, частоты, кабель и паспорт — для ближайшего варианта парка
-      if (R.kt.fb && R.kt.best) R.kt.plan = planOf(R.kt.best, fbSel.e);
+      if (R.kt.fb && R.kt.best) R.kt.plan = planOf(R.kt.best);
       // переключатель вариантов на плане (calc.js): planFor(id) — карточка и Ш6–Ш8, Ш12, карта RSSI для любого варианта из R.rank
       // (в т. ч. своего оборудования), planFor("fb") — для ближайшего варианта парка. Неперечисляемое: не попадает в JSON и эталон И4.
       const pf = new Map();
@@ -719,7 +721,7 @@
         if (k === "fb") { if (R.kt.fb && R.kt.best) r = { card: R.kt.best, plan: R.kt.plan }; }
         else {
           const c = cand.find((x) => String(x.e.id) === k);
-          if (c) { const crd = c === optCand ? rec.opt : card(c, "свой выбор"); r = { card: crd, plan: c === optCand ? planOf(rec.opt, c.e) : planOf(crd, c.e) }; }
+          if (c) { const crd = c === optCand ? rec.opt : card(c, "свой выбор"); r = { card: crd, plan: c === optCand ? planOf(rec.opt) : planOf(crd) }; }
         }
         pf.set(k, r);
         return r;

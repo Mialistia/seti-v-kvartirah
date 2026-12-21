@@ -1,3 +1,7 @@
 node_modules/
+.venv/
 site/
-docs/assets/img.new/
+offline/
+__pycache__/
+docs/assets/data/equipment.json
+docs/oborudovanie.md

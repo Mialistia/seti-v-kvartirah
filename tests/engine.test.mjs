@@ -1,7 +1,7 @@
 // Контрольные примеры движка И4 (docs/assets/js/engine.js): 31 пример отчёта И4 —
 // 15 базовых (К1–К5 × бюджетный / оптимальный / премиальный) и 16 специальных случаев (S1–S16).
 // Ожидаемые значения рассчитаны эталоном на Python (engine_i4.py). Каталог заморожен на 03.11.2026
-// (tests/fixtures/equipment_i4.json), чтобы ежечасная выгрузка из Notion не меняла результат проверки.
+// (tests/fixtures/equipment_i4.json), чтобы актуализация рабочего каталога не меняла результат проверки.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 await import("../docs/assets/js/engine.js");
