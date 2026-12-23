@@ -19,6 +19,31 @@ window.addEventListener("load", () => {
     if (!ok) {document.body.dataset.issue=name; throw Error(name);}
   };
   if (innerWidth < 700) document.body.setAttribute('data-md-color-scheme','slate');
+  const guide=pick('#nc-quick-guide');
+  assert(guide?.open,'quickguide');
+  pick('.qg-start').click();
+  assert(!guide.open,'start');
+  pick('#nw-help').click();
+  assert(guide.open,'reopen');
+  pick('.qg-close').click();
+  pick('#flow-next').click();
+  assert(pick('[name="rooms"]').getAttribute('aria-invalid')==='true' && pick('#nc-err button'),'required');
+  pick('[name="rooms"]').value="2";
+  pick('[name="area"]').value="55.1";
+  pick('#flow-next').click();
+  assert(!pick('#nw-2').hidden && pick('#nw-1').hidden,'advance');
+  pick('#flow-back').click();
+  assert(pick('[name="area"]').value==="55.1",'preserve');
+  pick('[name="rooms"]').value="";
+  pick('[name="area"]').value="";
+  pick('#flow-demo').click();
+  assert(pick('.flow-result') && pick('.flow-card') && !pick('#nc-json').hidden,'example');
+  pick('[name="area"]').dispatchEvent(new Event('input',{bubbles:true}));
+  assert(pick('#nc-json').hidden,'staleexport');
+  pick('#nw-import').click();
+  assert(pick('#nc-own').open && pick('[data-router-import]') && pick('[data-router-export="xml"]'),'models');
+  pick('#nc-own').open=false;
+  pick('[data-step="1"]').click();
   pick('[data-blank]').click();
   const studio = a => pick('.rs [data-a="'+a+'"]').click();
   assert(pick('.rs[open] .rs-paper').clientHeight>100,'studio');
@@ -41,6 +66,13 @@ window.addEventListener("load", () => {
     target.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:box.left+box.width/2,clientY:box.top+box.height/2,button:0}));
   }
   assert(document.querySelectorAll('.rs-paper [data-device]').length===3,'network');
+  assert(!pick('.rs-net-cable'),'notrouted');
+  studio('route');
+  const bendTarget=pick('.rs-paper [data-r="2"] rect');
+  const bounds=bendTarget.getBoundingClientRect();
+  bendTarget.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:bounds.left+15,clientY:bounds.top+15,button:0}));
+  studio('finish');
+  assert(pick('.rs-net-cable polyline') && pick('[data-bend]'),'manualcable');
   studio('coverage');assert(pick('.rs-net-heat path'),'heat');
   assert(pick('.rs').scrollWidth<=innerWidth+1,'netoverflow');
   studio('rooms');assert(!pick('.rs-net-heat'),'roomsagain');
@@ -75,9 +107,12 @@ window.addEventListener("load", () => {
     field.value = v;
     field.dispatchEvent(new Event("change", {bubbles:true}));
   }
+  pick('[data-step="5"]').click();
   document.getElementById("nc-run").click();
   const out = document.getElementById("nc-out");
   const text = out.querySelector(".nc-pv-out")?.textContent || "";
+  const rank=[...out.querySelectorAll('summary')].find(t=>t.textContent.includes('Все подходящие варианты'));
+  assert(rank&&getComputedStyle(rank,'::before').content==='none'&&parseFloat(getComputedStyle(rank).paddingRight)>=40,'summary');
   const ok = text.includes("EXPECTED") && out.querySelector("svg") &&
     !document.getElementById("nc-json").hidden && !/NaN|undefined/.test(text);
   document.body.dataset.smoke = ok ? "passed" : "failed";

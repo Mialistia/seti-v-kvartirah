@@ -171,3 +171,16 @@ dialog.rs {padding:0;margin:0;border:0;position:fixed;inset:0;width:100%;height:
  .rs .rs-ghead b {font-size:16px}
  .rs .rs-cards svg {height:88px}
 }
+.rs .rs-route-dock,.rs.rs-routing .rs-net-dock {display:none}
+.rs.rs-routing .rs-route-dock {display:flex;gap:6px;max-width:99%}
+.rs.rs-routing .rs-net-panel button,.rs.rs-routing header button {pointer-events:none;opacity:.5}
+.rs .rs-route-dock b {white-space:nowrap;margin:0 6px;font-size:15px}
+.rs .rs-route-dock .rs-main {background:#315ddd;color:white}
+.rs.rs-routing .rs-paper,.rs.rs-routing .rs-paper [data-r] {cursor:crosshair}
+.rs.rs-routing .rs-paper .rs-net-hit {pointer-events:none}
+@media(max-width:740px){.rs .rs-route-dock button {font-size:12px;padding:5px 2px}.rs .rs-route-dock svg {display:none}.rs .rs-route-dock b{font-size:13px}}
+.rs .rs-route-dock button span {display:inline}
+.rs .rs-route-dock button.rs-main {background:#315ddd;color:white}
+.rs.rs-routing .rs-net-panel {display:none}
+.rs.rs-routing .rs-route-dock button {min-width:0}
+.nc-room-result .rs-net-node,.nc-room-result .rs-net-hit {pointer-events:none;cursor:default}

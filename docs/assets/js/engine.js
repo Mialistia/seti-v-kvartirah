@@ -731,10 +731,15 @@
       for (const w of g.walls) if (w[4] !== "O" && g.WT[w[4]]) wt[w[4]] = g.WT[w[4]].map((x) => pyRound(x, 1));
       R.geom = { W: pyRound(g.W, 2), H: pyRound(g.H, 2), pos: g.pos, rooms: g.rooms, walls: g.walls, title: g.title, constr: g.constr, own: g.own, wt };
       // Ручное размещение оцениваем с текущими потерями стен независимо от подбора.
+      const sourcePlan=own||PLD.plans[g.plan];
+      const scaledPoint=pt=>pt.map(n=>n*g.k);
+      if(sourcePlan?.door) R.geom.door=sourcePlan.door.map(scaledPoint);
+      R.geom.windows=(sourcePlan?.windows||[]).map(pair=>pair.map(scaledPoint));
       if (own?.studio && own.manualNetwork) {
         const aps = own.network.filter(d => d.type === "router" || d.type === "ap").map(d => d.pos);
         if (aps.length) {
           const v = preview(q, aps);
+          R.manualMap = {step:v.step,pts:v.pts};
           R.manualRadio = { K: v.K, Kliv: v.Kliv, thr: v.thr };
         }
       }

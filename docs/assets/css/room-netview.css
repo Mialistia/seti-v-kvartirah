@@ -9,11 +9,14 @@
 .rs-net-node .rs-net-hit:active { cursor:grabbing; }
 .rs-net-entry circle { fill:#1f334e;stroke:#fff;stroke-width:1.5; }
 .rs-net-entry path { fill:none;stroke:#fff;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round; }
-.rs-net-cable line { stroke-linecap:round; }
+.rs-net-cable polyline { fill:none;stroke-linecap:round;stroke-linejoin:round; }
 .rs-net-cable-halo { stroke:#fff;stroke-width:4;stroke-opacity:.9; }
-.rs-net-cable-wire { stroke:var(--rs-net-color);stroke-width:1.8;stroke-dasharray:5 3; }
+.rs-net-cable-wire { stroke:var(--rs-net-color);stroke-width:1.8; }
 .rs-net-active .rs-net-cable-halo { stroke-width:5.5; }
-.rs-net-active .rs-net-cable-wire { stroke-width:3;stroke-dasharray:none; }
+.rs-net-active .rs-net-cable-wire { stroke-width:3; }
+.rs-net-bend-dot { fill:#fff;stroke:var(--rs-net-color);stroke-width:2; }
+.rs-net-bend-hit { cursor:grab; }
+.rs-net-bend-hit:active { cursor:grabbing; }
 .rs-net-node text,.rs-net-cable text,.rs-net-entry text {
   fill:#202e44;
   stroke:#fff;
@@ -37,6 +40,11 @@
 .rs .rs-net-list button small { margin:0; }
 .rs .rs-net-numbers { align-items:flex-start; }
 .rs .rs-edit .rs-net-remove { border-color:var(--rule); }
+.rs-net-route,.rs-net-total { padding:8px;margin-bottom:12px;border:1px solid var(--rule);border-radius:8px;background:#f5f7fb; }
+.rs-net-total { color:#40516c;font-size:12px;white-space:nowrap; }
+.rs .rs-net-route small { margin:0 0 3px; }
+.rs .rs-net-route button { min-height:30px;padding:4px 6px; }
+.rs .rs-net-route [data-a="route"] { color:#214ecb; }
 .rs-net-legend { margin-top:14px;color:#40516c;font-size:11px; }
 .rs-net-legend strong { display:block;margin-bottom:5px;font-weight:650; }
 .rs-net-scale { display:flex;height:8px;overflow:hidden;border-radius:4px; }
@@ -58,6 +66,9 @@
   .rs .rs-net-list button span { overflow:hidden;text-overflow:ellipsis; }
   .rs .rs-edit .rs-net-tip { max-width:170px; }
   .rs .rs-edit .rs-net-numbers label { width:80px; }
+  .rs .rs-edit :is(.rs-net-route,.rs-net-total) { margin:0; }
+  .rs .rs-net-route { padding:4px; }
+  .rs .rs-net-route button { min-height:26px; }
   .rs .rs-edit .rs-net-legend { width:155px;margin:0; }
   .rs .rs-edit .rs-net-warnings { max-width:200px;max-height:70px;margin:0;overflow:auto; }
 }

@@ -260,7 +260,7 @@ function toPlan(state,opts){
  const P=(x,y)=>[(x-b.x)/100,(y-b.y)/100],point=(z,a)=>z.v?P(z.c,a):P(a,z.c);
  const ln=(z,a,c)=>[...point(z,a),...point(z,c)];
  const ent=entrance(segments,holes);
- const plan={v:1,roomCount,outline:segments.filter(z=>!z.n).map(z=>ln(z,z.a,z.b)),studio:true,title:"Моя квартира",cls,base:null,W:b.w/100,H:b.h/100,area,auto:true,
+ const plan={v:1,draft:clean,roomCount,outline:segments.filter(z=>!z.n).map(z=>ln(z,z.a,z.b)),studio:true,title:"Моя квартира",cls,base:null,W:b.w/100,H:b.h/100,area,auto:true,
    rooms:rooms.map(r=>[r.name,types[r.type][1],[[...P(r.x,r.y),...P(r.x+r.w,r.y+r.h)]]]),
    door:[point(ent,ent.start),point(ent,ent.end)],windows:holes.filter(h=>h.opening.type==="window").map(h=>[point(h,h.start),point(h,h.end)]),walls:[]};
  for(const w of segments.filter(z=>z.n)){

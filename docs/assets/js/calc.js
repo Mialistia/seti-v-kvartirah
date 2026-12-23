@@ -132,7 +132,7 @@
   // ---------------------------------------------------------------- переключатель вариантов на плане: Ш4 (карта RSSI), Ш6–Ш8, Ш12, стоимость
   // Эконом / Оптимальный / Премиум — варианты К Телеком (R.kt.rows; одна модель — обе кнопки нажаты), «Свой выбор» — любая модель из R.rank
   // (в т. ч. своё оборудование G3). План и разделы варианта — R.planFor(id) движка; рекомендация (R.kt.best) не меняется.
-  const PV = { eco: "Эконом", opt: "Оптимальный", prem: "Премиум", fb: "Ближайший К Телеком", mk: "Лучший с рынка", own: "Свой выбор" };
+  const PV = { manual:"Моя сеть", eco: "Эконом", opt: "Оптимальный", prem: "Премиум", fb: "Ближайший К Телеком", mk: "Лучший с рынка", own: "Свой выбор" };
   const PV_LONG = { fb: "Ближайший вариант К Телеком (условно)", mk: "Лучший вариант с рынка" };
   const op = (v, t, sel) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(t)}</option>`;
   function pvButtons(R) {   // [{ m — вариант, key — id модели или "fb", x — карточка }]
@@ -144,6 +144,7 @@
   }
   function pick(R, key, m) {   // { m, key, x — карточка варианта, P — R с Ш6–Ш8, Ш12 и картой RSSI этого варианта } или null
     if (key === null || key === undefined || key === "") return null;
+    if(m==="manual"&&R.input.plan?.manualNetwork)return {m,key:"@manual",P:R,x:null};
     key = String(key);
     const kt = R.kt;
     let x = null, P = null;
@@ -186,12 +187,25 @@
     const ov = s && s.m === "own" ? s : null;
     const btn = (m, key, sub, on) => `<button type="button" class="nc-pv-b" data-uid="${uid}" data-m="${m}" data-pv="${esc(key)}" aria-pressed="${on}"><b>${PV[m]}</b><small>${sub}</small></button>`;
     return `<div class="nc-pvs" role="group" aria-label="Вариант на плане и в разделах Ш6–Ш8, Ш12">` +
+      (R.input.plan?.manualNetwork?btn("manual","@manual","Из редактора",s?.m==="manual"):"")+
       pvButtons(R).map((b) => btn(b.m, b.key, `${esc(b.x.name)} × ${b.x.n}`, !!s && b.key === s.key)).join("") +
       btn("own", ov ? ov.key : "", ov ? `${esc(ov.x.name)} × ${ov.x.n}` : "выберите модель", !!ov) + `</div>` +
       `<label class="nc-pvsel"><span>${PV.own}${q("pick")}:</span><select class="nc-pv-sel" data-uid="${uid}">${ownOptions(R, ov ? ov.key : "")}</select></label>`;
   }
   function planView(R, s) {   // стоимость, план с картой RSSI, легенда, размещение, частоты, кабель, паспорт — для варианта s
     const o = s ? s.x : null, P = s ? s.P : R, h = [];
+    if(s?.m==="manual"){
+      const nodes=R.input.plan.network, links=nodes.filter(d=>d.uplink);
+      const measured=links.filter(d=>Number.isFinite(d.cableM));
+      const total=measured.reduce((sum,d)=>sum+d.cableM,0);
+      const signal=R.manualMap?`<p class="nc-legend"><b>Сигнал 5 ГГц, дБм</b> ${NP.RSSI.map(([,col,t])=>`<span><i style="background:${col}"></i>${t}</span>`).join("")}</p>`:"";
+      return `<div class="nc-planbox">${root.RoomResult.svg(R,null,true)}</div>${signal}
+      <p>Показаны устройства и трассы из редактора. Для сравнения выберите вариант автоподбора выше.</p>
+      <h3>Кабель по вашей трассе</h3>`+
+      table(["Откуда","Куда","Длина"],nodes.map(d=>[esc(d.uplink==="entry"?"Ввод":nodes.find(n=>n.id===d.uplink)?.name||"—"),esc(d.name),
+        !d.uplink?"Нет подключения":Number.isFinite(d.cableM)?f(d.cableM,2)+" м":"Не проложен"]))+
+      `<p>Проложено линий ${measured.length} из ${links.length}${measured.length?` · <b>${f(total,2)} м</b> по плану`:""}. Подъёмы, спуски и монтажный запас учитывайте отдельно.</p>`;
+    }
     const sg = (v, nd) => (v < 0 ? "−" : "+") + f(Math.abs(v), nd);
     if (o) {
       if (o.incomplete) h.push(box("warning", "Смета неполная. Для учёта адаптеров Powerline и патч-кордов укажите цену всего комплекта в D5."));
@@ -199,7 +213,7 @@
         `TCO 5 лет ${rub(o.tco)}${q("tco")}, ${f(o.rub_m2)} ₽/м²${q("rubm2")}; запас к KPI${q("margin")}: P<sub>z</sub> ${sg(o.margin.Pz, 1)} дБ, TCP × ${f(o.margin.TCP, 2)}, ёмкость C${q("c")} × ${f(o.margin.C, 2)}.` +
         `${s.m === "own" && R.kt.best ? " Рекомендация не меняется — это просмотр другого варианта." : ""}</small></p>`);
     }
-    h.push(`<div class="nc-planbox">${planSvg(P, o)}</div>`, `<p class="nc-note">Карта пересчитывается для выбранной модели. Она зависит от ЭИИМ, схемы и размещения узлов; при одинаковых радиопараметрах карты моделей совпадают.</p>`, legend(R, o));
+    h.push(`<div class="nc-planbox">${root.RoomResult?root.RoomResult.svg(P,o):planSvg(P,o)}</div>`, `<p class="nc-note">Карта пересчитывается для выбранной модели. Она зависит от ЭИИМ, схемы и размещения узлов; при одинаковых радиопараметрах карты моделей совпадают.</p>`, legend(R, o));
     if (o) {
       h.push(`<h3>Размещение, частоты, кабель (Ш6–Ш8)</h3>`);
       h.push(table([`Узел${q("node")}`, "Роль", "Координаты, м", "Помещение"], o.aps.map((p, i) => [String(i + 1), esc(P.sh6.roles[i]), `${f(p[0], 2)}; ${f(p[1], 2)}`, esc(roomAt(R.geom, p))])));
@@ -217,17 +231,20 @@
   let UID = 0;
   function render(R, meta = {}) {
     const s2 = R.sh2, s3 = R.sh3, kpi = s3.kpi, lv = R.input.level, a = R.arch_ref, h = [], uid = ++UID;
-    const kt = R.kt, s0 = pvDefault(R);   // план, частоты, кабель, паспорт — сначала для рекомендованного варианта
+    const kt = R.kt, s0 = R.input.plan?.manualNetwork && root.RoomResult ? pick(R,"@manual","manual") : pvDefault(R);   // план, частоты, кабель, паспорт — сначала для рекомендованного варианта
     const kz = lv === 3 ? "1,645" : "1,28";
-    h.push(`<h2 id="nc-res">Результат расчёта${q("steps")}</h2>`);
-    h.push(table(["Показатель", "Значение"], [
-      [`Код квартиры (Ш2)${q("code")}`, `<b>${esc(s2.code)}</b> — ${esc(R.geom.title)}${s2.own ? ` (${esc(s2.own)})${q("layout")}` : ""}; класс ${esc(s2.code.split("-")[0])}${q("cls")}; ${f(s2.area, 1)} м², масштаб плана k${q("k")} = ${f(s2.k, 3)}`],
-      [`Индекс сложности у ввода, I<sub>сл</sub>${q("ic")}`, `${f(s2.ic_A.Ic, 1)} дБ (до помещения «${esc(s2.ic_A.room)}»), допустимо L<sub>доп</sub>${q("ldop")} = ${f(s2.ic_A.Ldop, 1)} дБ → ${s2.ic_A.one_node ? "один узел у ввода может справиться" : "одного узла у ввода мало"}`],
-      [`Индекс сложности из центра${q("ic")}`, `${f(s2.ic_B.Ic, 1)} дБ (до «${esc(s2.ic_B.room)}»), L<sub>доп</sub>${q("ldop")} = ${f(s2.ic_B.Ldop, 1)} дБ → ${s2.ic_B.one_node ? "одного узла в центре достаточно" : "одного узла в центре мало"}`],
-      [`Требуемая скорость (Ш3)${q("breq")}`, `B<sub>треб</sub> = ${f(s3.B, 1)} Мбит/с; с учётом тарифа B<sub>эфф</sub>${q("beff")} = ${f(s3.Beff, 1)} Мбит/с; устройств N${q("n")} = ${s3.N}`],
-      [`KPI уровня «${esc(kpi.name)}»${q("kpi")}`, `покрытие K${q("kz")} ≥ ${kpi.K} % (z = ${kz}); уровень в худшей зоне P<sub>z</sub>${q("pz")} ≥ ${f(kpi.Pz)} дБм; SNR${q("snr")} ≥ ${kpi.SNR} дБ; TCP${q("tcp")} ≥ ${kpi.TCP} Мбит/с; Wi-Fi${q("std")} ≥ ${kpi.std}; WAN${q("wan")} ≥ ${f(kpi.wan)} Мбит/с`],
-      [`Архитектура по дереву решений (Ш5)${q("arch")}`, a ? `<b>${esc(a.arch)}</b> — ${esc(NE.ARCH_NAME[a.arch])}: TCP<sub>z</sub> ${f(a.TCPz)} Мбит/с, K ${f(kOf(a, lv), 1)} %, P<sub>z</sub> ${f(a.Pz, 1)} дБм, кабель ${f(a.L)} м (эталонный узел${q("ref")})` : "нет — см. предупреждение"],
-    ]));
+    h.push(`<h2 id="nc-res" tabindex="-1">Результат расчёта</h2>`);
+    if(meta.assumptions)h.push(`<p class="flow-note">${esc(meta.assumptions)}</p>`);
+    const best=kt.best||R.rec.opt;
+    if(best){
+      const label=kt.fb?"Ближайшая модель · не все условия выполнены":kt.best?"Рекомендация К Телеком":"Лучший вариант из общего списка";
+      const reason=kt.fb?kt.why:kt.best?"Лучший общий балл среди подходящих моделей К Телеком.":"Выбран по общему баллу из подходящих моделей.";
+      const metrics=[["Начальные затраты", (best.incomplete?"от ":"")+rub(best.capex)],["Покрытие",f(kOf(best,lv),1)+" %"],["В худшей зоне",f(best.TCPz)+" Мбит/с"],["Кабель по схеме",f(best.L,1)+" м"]];
+      h.push(`<section class="flow-result"><small>${label}</small><h3>${esc(best.name)} × ${best.n}</h3>
+        <p>${esc(NE.ARCH_NAME[best.arch])}. ${esc(reason||"")}</p>
+        <dl>${metrics.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+        <small>Автоподбор для ${f(s2.area,1)} м² · ${s3.N} устр. · тариф ${f(R.input.tariff)} Мбит/с. ${best.incomplete?"Смета неполная. ":""}Проверьте сигнал после установки.</small></section>`);
+    }
     if (s2.warn) h.push(box("warning", esc(s2.warn)));
     if (R.input.plan?.manualNetwork) {
       const manual = R.input.plan, labels = new Map(manual.network.map(d => [d.id,d.name]));
@@ -243,15 +260,6 @@
     if (R.flag) h.push(box("danger", esc(R.flag)));
     if (!R.robust.stable && R.robust.note) h.push(box("warning", `${esc(R.robust.note)}. Проверка: ${R.robust.variants.map(([l, v]) => `${esc(l)} → ${esc(v ?? "нет")}`).join("; ")}.`));
     if (R.seg_note) h.push(box("note", esc(R.seg_note)));
-    h.push(`<h3>Подобранное оборудование (Ш9)</h3>`);
-    const rows = variantRows(R, uid, s0);
-    if (rows.length) {
-      h.push(table(["Вариант", `Модель${q("src")}`, `Схема${q("arch")}<br><small>узлов${q("node")}, кабель${q("cable")}</small>`,
-        `TCP<sub>z</sub>${q("tcp")}, Мбит/с<br><small>P<sub>z</sub>${q("pz")}, K${q("kz")}</small>`, `TCO 5 лет${q("tco")}<br><small>CAPEX${q("capex")}</small>`, `Балл S${q("s")}`], rows, "nc-var"));
-      const roles = [...new Set(kt.rows.flatMap((v) => v.roles))];
-      h.push(`<p><small>${roles.map((k) => `<b>${ROLE[k]}</b> — ${ROLE_HINT[k]}`).join("; ")}${roles.length ? ". " : ""}` +
-        `${kt.rows.length ? "Кнопка «Аналоги» — параметры подбора и примеры моделей других производителей. " : ""}Схемы: ${archs(R).map((a) => `${esc(a)} — ${esc(NE.ARCH_NAME[a])}`).join("; ")}.</small></p>`);
-    }
     if (kt.best) {
       const x = kt.best, v = kt.rows.find((r) => r.card === x), also = v ? v.roles.filter((r) => r !== "opt") : [];
       const why = kt.fb ? esc(kt.why) : "наибольший балл S среди моделей К Телеком" + (also.length ? ` — он же ${also.map((r) => (r === "eco" ? "самый экономичный" : "самый быстрый")).join(" и ")}` : "");
@@ -269,6 +277,34 @@
     for (const u of R.rec.user || []) if (u.warn && u.warn.length) h.push(box("warning", `${esc(u.name)}: ${u.warn.map(esc).join("; ")}`));
     h.push(`<h3 id="nc-pvh-${uid}" class="nc-pvh">План квартиры и покрытие (Ш4, Ш6)</h3>`);
     h.push(`<div class="nc-pv" id="nc-pv-${uid}">${s0 && typeof R.planFor === "function" ? pvSwitch(R, uid, s0) : ""}<div class="nc-pv-out">${planView(R, s0)}</div></div>`);
+    if(kt.rows.length)h.push(`<h3>Сравнение моделей К Телеком</h3><div class="flow-cards">${kt.rows.map(({roles,card:x})=>{
+      const featured=roles.includes("opt");
+      return `<section class="flow-card ${featured?"is-best":""}"><small>${roles.map(r=>ROLE[r]).join(" · ")}</small>
+        <h4>${esc(x.name)} × ${x.n}</h4>
+        <b>${x.incomplete?"от ":""}${rub(x.capex)}</b>
+        <p>${f(kOf(x,lv),1)} % покрытия<br>${f(x.TCPz)} Мбит/с в худшей зоне<br>${f(x.L,1)} м кабеля</p>
+        <button type="button" data-choice="${roles[0]}" data-uid="${uid}">Показать на плане</button></section>`;
+    }).join("")}</div><p><small>Эконом — ниже затраты за пять лет. Оптимальный — выше общий балл. Премиум — выше скорость и сигнал в худшей зоне. Совпадающие модели объединены.</small></p>`);
+    h.push("<details><summary>Подробное сравнение и аналоги</summary>");
+    h.push(`<h3>Подобранное оборудование (Ш9)</h3>`);
+    const rows = variantRows(R, uid, s0);
+    if (rows.length) {
+      h.push(table(["Вариант", `Модель${q("src")}`, `Схема${q("arch")}<br><small>узлов${q("node")}, кабель${q("cable")}</small>`,
+        `TCP<sub>z</sub>${q("tcp")}, Мбит/с<br><small>P<sub>z</sub>${q("pz")}, K${q("kz")}</small>`, `TCO 5 лет${q("tco")}<br><small>CAPEX${q("capex")}</small>`, `Балл S${q("s")}`], rows, "nc-var"));
+      const roles = [...new Set(kt.rows.flatMap((v) => v.roles))];
+      h.push(`<p><small>${roles.map((k) => `<b>${ROLE[k]}</b> — ${ROLE_HINT[k]}`).join("; ")}${roles.length ? ". " : ""}` +
+        `${kt.rows.length ? "Кнопка «Аналоги» — параметры подбора и примеры моделей других производителей. " : ""}Схемы: ${archs(R).map((a) => `${esc(a)} — ${esc(NE.ARCH_NAME[a])}`).join("; ")}.</small></p>`);
+    }
+    h.push("</details><details><summary>Обоснование расчёта · квартира, скорость и покрытие</summary>");
+    h.push(table(["Показатель", "Значение"], [
+      [`Код квартиры (Ш2)${q("code")}`, `<b>${esc(s2.code)}</b> — ${esc(R.geom.title)}${s2.own ? ` (${esc(s2.own)})${q("layout")}` : ""}; класс ${esc(s2.code.split("-")[0])}${q("cls")}; ${f(s2.area, 1)} м², масштаб плана k${q("k")} = ${f(s2.k, 3)}`],
+      [`Индекс сложности у ввода, I<sub>сл</sub>${q("ic")}`, `${f(s2.ic_A.Ic, 1)} дБ (до помещения «${esc(s2.ic_A.room)}»), допустимо L<sub>доп</sub>${q("ldop")} = ${f(s2.ic_A.Ldop, 1)} дБ → ${s2.ic_A.one_node ? "один узел у ввода может справиться" : "одного узла у ввода мало"}`],
+      [`Индекс сложности из центра${q("ic")}`, `${f(s2.ic_B.Ic, 1)} дБ (до «${esc(s2.ic_B.room)}»), L<sub>доп</sub>${q("ldop")} = ${f(s2.ic_B.Ldop, 1)} дБ → ${s2.ic_B.one_node ? "одного узла в центре достаточно" : "одного узла в центре мало"}`],
+      [`Требуемая скорость (Ш3)${q("breq")}`, `B<sub>треб</sub> = ${f(s3.B, 1)} Мбит/с; с учётом тарифа B<sub>эфф</sub>${q("beff")} = ${f(s3.Beff, 1)} Мбит/с; устройств N${q("n")} = ${s3.N}`],
+      [`KPI уровня «${esc(kpi.name)}»${q("kpi")}`, `покрытие K${q("kz")} ≥ ${kpi.K} % (z = ${kz}); уровень в худшей зоне P<sub>z</sub>${q("pz")} ≥ ${f(kpi.Pz)} дБм; SNR${q("snr")} ≥ ${kpi.SNR} дБ; TCP${q("tcp")} ≥ ${kpi.TCP} Мбит/с; Wi-Fi${q("std")} ≥ ${kpi.std}; WAN${q("wan")} ≥ ${f(kpi.wan)} Мбит/с`],
+      [`Архитектура по дереву решений (Ш5)${q("arch")}`, a ? `<b>${esc(a.arch)}</b> — ${esc(NE.ARCH_NAME[a.arch])}: TCP<sub>z</sub> ${f(a.TCPz)} Мбит/с, K ${f(kOf(a, lv), 1)} %, P<sub>z</sub> ${f(a.Pz, 1)} дБм, кабель ${f(a.L)} м (эталонный узел${q("ref")})` : "нет — см. предупреждение"],
+    ]));
+    h.push("</details>");
     h.push(`<details><summary>Дерево архитектур (Ш5) и устойчивость решения</summary>`);
     h.push(table([`Архитектура${q("arch")}`, `Итог${q("tree")}`, `K${q("kz")}, %`, `P<sub>z</sub>${q("pz")}, дБм`, `TCP<sub>z</sub>${q("tcp")}, Мбит/с`, `C${q("c")}, Мбит/с`, `Кабель${q("cable")}, м`, `Не выполнено${q("kpi")}`], R.tree.map((t) => t.skip
       ? [esc(t.arch) + " — " + esc(NE.ARCH_NAME[t.arch]), "не рассматривается", "—", "—", "—", "—", "—", "—"]
@@ -303,22 +339,30 @@
   const SRC = document.currentScript && document.currentScript.src;   // адрес calc.js — от него ищем ../data/*.json
   const getJson = (name) => root.SetiOfflineData?.[name] ?? fetch(new URL("../data/" + name, SRC || location.href)).then((r) => { if (!r.ok) throw new Error(name + ": " + r.status); return r.json(); });
   let eng = null, meta = {}, users = [], lastR = null, ownPending = false, LAY = null;   // LAY — блок «Планировка» (layout-ui.js)
-let printClosed = [];
+let flow = null, printClosed = [];
 root.addEventListener("beforeprint", () => { printClosed = openPrintDetails(document); });
 root.addEventListener("afterprint", () => { restorePrintDetails(printClosed); printClosed = []; });
   function form(plans) {
-    const d = defaults(), W = plans.WT, PL = NE.PLAN_OF;
+    const d = { ...defaults(), rooms: "", tariff: "", dev: Object.fromEntries(DEV_KEYS.map(k=>[k,""])) }, W = plans.WT, PL = NE.PLAN_OF;
     const lv = (n) => { const L = NE.LEVELS[n]; return `${L.name} — K ≥ ${L.K} %, TCP ≥ ${L.TCP} Мбит/с`; };
-    return `<form id="nc-form" novalidate onsubmit="return false" aria-describedby="nc-err">
-<fieldset><legend>Квартира (блоки A, B чек-листа)${q("codes")}</legend>
-${row("A3", "Число комнат" + q("cls"), `<select name="rooms">${[0, 1, 2, 3, 4, 5].map((n) => opt(n, n ? n : "студия", String(n) === d.rooms)).join("")}</select>`)}
-${row("A2", "Общая площадь, м²" + q("k"), `<input name="area" type="number" min="15" max="300" step="0.1" placeholder="как в типовом плане">`, "пусто — площадь типового плана")}
+    return `<div class="nw-tools">
+<div class="flow-modes" role="group" aria-label="Режим расчёта"><button type="button" id="flow-quick" aria-pressed="true">Быстрый</button><button type="button" id="flow-pro" aria-pressed="false">Профессиональный</button></div>
+<button type="button" id="nw-help">Краткая методичка</button>
+<button type="button" id="nw-import">Мои роутеры · JSON / XML</button>
+</div>
+<div class="flow-sample"><span id="flow-caption">Заполните данные своей квартиры или посмотрите готовый пример.</span> <button type="button" id="flow-demo">Попробовать на примере</button></div>
+<div id="flow-progress" aria-live="polite"></div><nav class="nw-steps" aria-label="Разделы расчёта"></nav>
+<div id="nc-err" class="nc-err" role="alert" aria-live="assertive" tabindex="-1"></div>
+<form id="nc-form" novalidate onsubmit="return false" aria-describedby="nc-err">
+<fieldset id="nw-1"><legend>Квартира и планировка${q("codes")}</legend>
+${row("A3", "Число комнат" + q("cls"), `<select name="rooms"><option value="">Выберите число комнат</option>${[0, 1, 2, 3, 4, 5].map((n) => opt(n, n ? n : "студия", String(n) === d.rooms)).join("")}</select>`)}
+${row("A2", "Общая площадь, м²" + q("k"), `<input name="area" type="number" min="15" max="300" step="0.1" placeholder="Например, 54">`, "от 15 до 300 м²")}
 ${row("A4", "Тип планировки" + q("code"), `<select name="cls">${opt("", "авто — по числу комнат и площади", true)}${Object.keys(PL).map((c) => opt(c, `${c} — ${plans.plans[PL[c]].title} (${PL[c]})`)).join("")}</select>`)}
 ${row("A1", "Тип дома" + q("code"), `<select name="constr">${opt("", "как в типовом плане", true)}${[["П", "П — панельный"], ["М", "М — монолитный"], ["К", "К — кирпичный"], ["С", "С — смешанный"]].map(([v, t]) => opt(v, t)).join("")}</select>`)}
 ${row("B1", "Потери несущей стены на 5 ГГц, дБ" + q("lw1"), `<input name="L_W1" type="number" min="1" max="40" step="0.5" placeholder="по типу дома">`, `пусто — ж/б ${W.W1[1]} дБ, кирпич ${W.W1k[1]} дБ`)}
 <div id="nc-lay" class="nc-lay"></div>
 </fieldset>
-<fieldset><legend>Ввод провайдера и кабель (C, D)</legend>
+<fieldset id="nw-2"><legend>Ввод провайдера и кабель (C, D)</legend>
 ${row("C2", "Тариф, Мбит/с" + q("tariff"), `<input name="tariff" type="number" min="10" max="10000" step="10" value="${d.tariff}">`)}
 ${row("C3", "Место ввода кабеля", `<select name="entry_at">${opt("прихожая", "прихожая", true)}${opt("центр", "центр квартиры")}</select>`)}
 ${row("C4", "Нужно IPTV" + q("func"), `<input name="iptv" type="checkbox">`)}
@@ -326,20 +370,21 @@ ${row("D3", "Можно проложить кабель" + q("cable"), `<select 
 ${row("D4", "Тест Powerline между точками, Мбит/с" + q("pl"), `<input name="pl_mbps" type="number" min="1" max="2500" placeholder="не проводился">`, "если кабель нельзя")}
 ${row("D5", "Стоимость адаптеров Powerline и патч-кордов, ₽" + q("pl"), `<input name="pl_cost" type="number" min="0" max="10000000" placeholder="цена неизвестна">`, "за весь комплект, 0 — уже есть")}
 </fieldset>
-<fieldset><legend>Радиообстановка (E)</legend>
-${row("E2", "Свободны каналы 36–64 (5 ГГц)" + q("ch"), `<select name="air160">${opt("1", "да — на премиальном уровне 160 МГц", true)}${opt("", "нет — 80 МГц")}</select>`, "по анализатору Wi-Fi")}
+<fieldset id="nw-3"><legend>Радиообстановка (E)</legend>
+${row("E2", "Свободны каналы 36–64 (5 ГГц)" + q("ch"), `<select name="air160"><option value="unknown">Не знаю — принять 80 МГц</option>${opt("1", "да — на премиальном уровне 160 МГц")}${opt("", "нет — 80 МГц")}</select>`, "по анализатору Wi-Fi")}
 </fieldset>
-<fieldset><legend>Пользователи и устройства (F)</legend>
+<fieldset id="nw-4"><legend>Пользователи и устройства (F)</legend>
 <p class="nc-sub"><b class="nc-code">F1</b> Устройства, одновременно в сети, шт.${q("n")} <small>справа — скорость b${q("b")} и коэффициент одновременности k<sub>одн</sub>${q("kodn")}; из них считается B<sub>треб</sub>${q("breq")}</small></p>
 ${DEV_KEYS.map((k) => row("", esc(NE.DEV[k][0]), `<input name="dev_${k}" type="number" min="0" max="200" step="1" value="${d.dev[k]}">`, `${f(NE.DEV[k][1], 1)} Мбит/с, k<sub>одн</sub> ${f(NE.DEV[k][2], 3)}`)).join("\n")}
 ${row("F2", "Есть клиенты Wi-Fi 6E/7 и нужен диапазон 6 ГГц" + q("ghz6"), `<input name="need6" type="checkbox">`)}
 ${row("F4", "Нужен VPN на роутере (удалённая работа)" + q("func"), `<input name="vpn" type="checkbox">`)}
 </fieldset>
-<fieldset><legend>Требования и ограничения (G)</legend>
+<fieldset id="nw-5"><legend>Требования и ограничения (G)</legend>
 ${row("G1", "Уровень обслуживания" + q("level") + q("kpi"), `<select name="level">${[1, 2, 3].map((n) => opt(n, lv(n), String(n) === d.level)).join("")}</select>`)}
 ${row("G2", "Бюджет на оборудование и монтаж, ₽" + q("capex"), `<input name="budget" type="number" min="1" step="100" placeholder="без ограничения">`)}
-<details id="nc-own"><summary><b class="nc-code">G3</b> Своё оборудование — рассчитать наравне с каталогом</summary>
+<details id="nc-own"><summary><b class="nc-code">G3</b> Мои роутеры · ввод вручную, JSON и XML</summary>
 <div class="nc-own">
+<div class="router-io"></div>
 <p class="nc-sub"><small>Своё оборудование${q("own")}: обязательные поля отмечены *; незаполненные параметры принимаются по классу скорости (оценка${q("est")}).</small></p>
 ${row("", "Название *", `<input name="u_name" type="text" maxlength="80" placeholder="например, TP-Link Archer AX55">`)}
 ${row("", "Тип *", `<select name="u_type">${USER_TYPES.map((t, i) => opt(t, t, !i)).join("")}</select>`)}
@@ -357,15 +402,14 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
 <ul id="nc-ulist"></ul>
 </div></details>
 </fieldset>
-<p><button id="nc-run" class="md-button md-button--primary" type="submit">Рассчитать</button> <a id="nc-json" href="#" hidden>Скачать расчёт (JSON)</a></p>
-<div id="nc-err" class="nc-err" role="alert" aria-live="assertive" tabindex="-1"></div>
+<div class="flow-foot"><button type="button" id="flow-back">← Назад</button><button type="button" id="flow-next">Продолжить →</button><button id="nc-run" class="md-button md-button--primary" type="submit">Рассчитать</button> <a id="nc-json" href="#" hidden>Скачать расчёт (JSON)</a></div>
 </form>
 <div id="nc-out"></div>`;
   }
   function readForm(fe) {
     const v = (n) => fe.elements[n].value, c = (n) => fe.elements[n].checked;
     const fm = { rooms: v("rooms"), area: v("area"), cls: v("cls"), constr: v("constr"), L_W1: v("L_W1"), tariff: v("tariff"), entry_at: v("entry_at"),
-      iptv: c("iptv"), cable_ok: !!v("cable_ok"), pl_mbps: v("pl_mbps"), pl_cost: v("pl_cost"), air160: !!v("air160"), need6: c("need6"), vpn: c("vpn"), level: v("level"),
+      iptv: c("iptv"), cable_ok: !!v("cable_ok"), pl_mbps: v("pl_mbps"), pl_cost: v("pl_cost"), air160: v("air160")==="1", need6: c("need6"), vpn: c("vpn"), level: v("level"),
       budget: v("budget"), dev: {}, user: users, plan: LAY ? LAY.value() : null, planErr: LAY ? LAY.errors() : [] };
     for (const k of DEV_KEYS) fm.dev[k] = v("dev_" + k);
     return fm;
@@ -382,19 +426,134 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
   }
   function showUsers(el) { el.querySelector("#nc-ulist").innerHTML = userListHtml(users); }
   // o.pick — сразу показать на плане вариант с этим id («Свой выбор»); o.scroll: "res" (по умолчанию), "pv" — к плану, "" — не прокручивать
+  function wizard(el,fe) {
+    const get=id=>el.querySelector("#"+id), field=k=>fe.elements[k];
+    const titles=["","Квартира","Подключение","Эфир","Устройства","Бюджет"];
+    const nav=el.querySelector(".nw-steps"), errors=get("nc-err"), progress=get("flow-progress");
+    const advanced=["L_W1","pl_mbps","pl_cost","need6","vpn"];
+    let current=1, pro=false, example=false;
+    const steps=()=>pro?[1,2,3,4,5]:[1,2,4,5];
+    function go(number,professional=pro,scroll=true) {
+      pro=professional;
+      current=number===3&&!pro?2:number;
+      const path=steps(), pos=path.indexOf(current);
+      get("flow-quick").setAttribute("aria-pressed",String(!pro));
+      get("flow-pro").setAttribute("aria-pressed",String(pro));
+      for(let i=1;i<=5;i++)get("nw-"+i).hidden=i!==current;
+      for(const key of advanced) {
+        const input=field(key);
+        input.closest(".nc-row").hidden=!pro && !(input.type==="checkbox"?input.checked:input.value);
+      }
+      get("nc-own").hidden=!pro&&!users.length;
+      progress.textContent=`Шаг ${pos+1} из ${path.length} · ${titles[current]}`;
+      nav.innerHTML=path.map((n,i)=>`<button type="button" data-step="${n}" ${n===current?'aria-current="step"':""}><b>${i+1}</b>${titles[n]}</button>`).join("");
+      get("flow-back").hidden=pos===0;
+      get("flow-next").hidden=current===5;
+      get("nc-run").hidden=current!==5;
+      if(scroll){progress.tabIndex=-1;progress.focus({preventScroll:true});progress.scrollIntoView({block:"start"});}
+    }
+    function clear(){
+      errors.replaceChildren();
+      fe.querySelectorAll(".flow-error").forEach(e=>e.remove());
+      fe.querySelectorAll("[data-flow-invalid]").forEach(e=>{
+        e.removeAttribute("aria-invalid");e.removeAttribute("aria-describedby");delete e.dataset.flowInvalid;
+      });
+    }
+    function validate(values,step=0){
+      clear();
+      const list=[];
+      function add(k,msg){
+        const input=field(k), n=+input.closest("fieldset[id^=nw-]").id.slice(3);
+        if(step&&step!==n||list.some(e=>e.input===input))return;
+        list.push({input,n,k,msg});
+      }
+      if(!values.plan&&!values.rooms)add("rooms","Выберите число комнат или студию");
+      if(!values.area&&!values.plan)add("area","Укажите площадь от 15 до 300 м²");
+      const map={A2:"area",A3:"rooms",B1:"L_W1",C2:"tariff",D4:"pl_mbps",D5:"pl_cost",G2:"budget"};
+      for(const msg of toParams(values).err){
+        const key=map[msg.slice(0,2)];
+        if(key)add(key,msg);
+        if(msg.startsWith("F1"))add("dev_"+(DEV_KEYS.find(k=>msg.includes("«"+NE.DEV[k][0]+"»"))||"tv"),msg);
+      }
+      for(const k of [...Object.values(map),...DEV_KEYS.map(k=>"dev_"+k)])
+        if(field(k).validity?.badInput)add(k,"Введите число");
+      if(!list.length)return true;
+      list.sort((a,b)=>a.n-b.n);
+      const jump=({input,n,k})=>{
+        go(n,pro||advanced.includes(k),false);
+        input.focus({preventScroll:true});input.scrollIntoView({block:"center"});
+      };
+      errors.textContent="Проверьте поля";
+      for(const item of list){
+        const {input,k,n,msg}=item;
+        const btn=document.createElement("button");
+        btn.type="button";btn.dataset.errorFor=k;btn.textContent=titles[n]+" · "+msg;btn.onclick=()=>jump(item);
+        errors.append(btn);
+        const info=document.createElement("div");info.className="flow-error";info.id="flow-"+k;info.textContent=msg;
+        input.closest(".nc-row").after(info);
+        input.dataset.flowInvalid="1";input.setAttribute("aria-invalid","true");input.setAttribute("aria-describedby",info.id);
+      }
+      jump(list[0]);return false;
+    }
+    function advance(){
+      if(current===5)return false;
+      if(validate(readForm(fe),current))go(steps()[steps().indexOf(current)+1]);
+      return true;
+    }
+    get("flow-back").onclick=()=>go(steps()[steps().indexOf(current)-1]);
+    get("flow-next").onclick=advance;
+    get("flow-quick").onclick=()=>go(current,false,false);
+    get("flow-pro").onclick=()=>go(current,true,false);
+    nav.onclick=e=>{const b=e.target.closest("[data-step]");if(b)go(+b.dataset.step);};
+    fe.addEventListener("input",e=>{
+      if(e.target.dataset.flowInvalid){
+        const input=e.target;get("flow-"+input.name)?.remove();
+        input.removeAttribute("aria-invalid");input.removeAttribute("aria-describedby");delete input.dataset.flowInvalid;
+        errors.querySelector('[data-error-for="'+input.name+'"]')?.remove();
+        if(!errors.querySelector("button"))errors.replaceChildren();
+      }
+    });
+    get("flow-demo").onclick=()=>{
+      if(LAY?.value()||users.length){get("flow-caption").textContent="Для чистого примера откройте калькулятор в новой вкладке без своего плана и моделей.";return;}
+      if(([...fe.elements].some(e=>e.matches("select,input") && !e.closest("#nc-own, #nc-lay") && (e.type==="checkbox"?e.checked:e.tagName==="SELECT"?e.selectedIndex!==Math.max(0,[...e.options].findIndex(o=>o.defaultSelected)):e.value!==e.defaultValue)))&&!root.confirm("Заменить параметры формы учебным примером?"))return;
+      const d=defaults();
+      const data={...d,area:"55.1",air160:"unknown",cable_ok:"1",...Object.fromEntries(DEV_KEYS.map(k=>["dev_"+k,d.dev[k]]))};
+      for(const [k,v] of Object.entries(data)){
+        const input=field(k);if(!input||typeof v==="object"&&v!==null)continue;
+        if(input.type==="checkbox")input.checked=!!v;else input.value=v??"";
+        input.dispatchEvent(new Event("change",{bubbles:true}));
+      }
+      example=true;
+      get("flow-caption").textContent="Учебный пример · исходные параметры можно изменить.";
+      go(5,pro,false);run(el);
+    };
+    go(1,false,false);
+    function assumptions(v){
+      return [example?"На основе учебного примера":"Предварительный расчёт",
+        !v.plan&&!v.cls?"типовая планировка по площади и комнатам":"",
+        !v.constr?"конструкции по шаблону":"",!v.L_W1?"потери стен оценочные":"",
+        field("air160").value==="unknown"?"эфир не проверен, до 80 МГц":v.air160?"каналы 36–64 свободны":"до 80 МГц",
+        v.cable_ok?"прокладка кабеля возможна":"без прокладки кабеля",
+        !v.budget?"бюджет не ограничен":""].filter(Boolean).join(" · ");
+    }
+    return {go,advance,validate,assumptions};
+  }
   function run(el, o = {}) {
     const fe = el.querySelector("#nc-form"), out = el.querySelector("#nc-out"), er = el.querySelector("#nc-err"), dl = el.querySelector("#nc-json");
-    const { p, err } = toParams(readForm(fe));
+    const values = readForm(fe);
+    if (flow && !flow.validate(values)) { el.querySelector("#nc-json").hidden=true; return null; }
+    const { p, err } = toParams(values);
     er.innerHTML = err.map(esc).join("<br>");
-    if (err.length) { out.innerHTML = ""; dl.hidden = true; lastR = null; er.focus({ preventScroll: true }); return null; }
-    try { lastR = eng.calc(p); } catch (e) { er.textContent = "Ошибка расчёта: " + e.message; out.innerHTML = ""; dl.hidden = true; lastR = null; return null; }
-    out.innerHTML = render(lastR, meta);
+    if (err.length) { out.innerHTML = ""; dl.hidden = true; lastR = null; er.focus(); return null; }
+    try { lastR = eng.calc(p); } catch (e) { er.textContent = "Ошибка расчёта: " + e.message; er.focus(); out.innerHTML = ""; dl.hidden = true; lastR = null; return null; }
+    out.innerHTML = render(lastR, {...meta, assumptions:flow?.assumptions(values)});
     dl.hidden = false;
     if (LAY) LAY.ran();
     const box = out.querySelector(".nc-pv"), uid = box ? box.id.slice(6) : null;
     const s = o.pick && uid ? pick(lastR, o.pick, "own") : null;
     if (s) pvShow(uid, s);
     const sc = o.scroll === undefined ? "res" : o.scroll, to = sc === "pv" && uid ? out.querySelector("#nc-pvh-" + uid) : sc ? out.querySelector("#nc-res") : null;
+    if (to) to.focus?.({preventScroll:true});
     if (to) to.scrollIntoView({ behavior: "smooth", block: "start" });
     return { s };
   }
@@ -420,7 +579,7 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
     const d = document.getElementById("nc-own"); if (!d) return;
     ownPending = true;
     closeFull().then(() => {
-      d.open = true;
+      flow?.go(5,true,false); d.open = true;
       d.scrollIntoView({ behavior: "smooth", block: "start" });
       const n = d.querySelector('[name="u_name"]'); if (n) n.focus({ preventScroll: true });
     });
@@ -438,13 +597,38 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
     el.innerHTML = form(plans);
     const fe = el.querySelector("#nc-form");
     // данные формы изменены после расчёта — предупредить, что результат устарел (пересчёт — по кнопке)
-    const stale = () => { const out = el.querySelector("#nc-out"); if (!lastR || out.querySelector(".nc-stale")) return;
+    const stale = () => { el.querySelector("#nc-json").hidden = true; const out = el.querySelector("#nc-out"); if (!lastR || out.querySelector(".nc-stale")) return;
       out.insertAdjacentHTML("afterbegin", `<div class="admonition warning nc-stale" role="status"><p>Данные формы изменены — результат ниже устарел. <button type="button" class="nc-lay-b nc-rerun">Пересчитать</button></p></div>`); };
     LAY = root.NetLayout && root.NetLayout.mount ? root.NetLayout.mount(el.querySelector("#nc-lay"), { plans, form: fe, eng, hasResult: () => !!lastR, run: () => run(el), onChange: stale }) : null;
+    if (document.createElement) flow = wizard(el, fe);
+    el.querySelector("#nw-import").addEventListener("click",()=>{
+      flow?.go(5,true); const own=el.querySelector("#nc-own");own.open=true;
+      own.scrollIntoView({block:"start"});own.querySelector("summary").focus({preventScroll:true});
+    });
+    if(document.createElement){
+      root.RouterIO?.mount(el.querySelector(".router-io"),{
+        getUsers:()=>users.slice(),validate:u=>eng.userItem(userParams(u),0),
+        add:list=>{
+          if(!Array.isArray(list)||!list.length||users.length+list.length>5)throw Error("Можно сравнить до пяти своих моделей.");
+          list.forEach((u,i)=>eng.userItem(userParams(u),users.length+i));
+          users.push(...list);showUsers(el);stale();
+        }
+      });
+      root.QuickGuide?.mount(el.querySelector("#nw-help"),fe);
+      function route(){
+        if(location.hash==="#planner"){
+          flow.go(1,false,false);
+          const btn=el.querySelector("[data-studio-open]");
+          if(btn && !document.querySelector("dialog.rs[open]"))btn.click();
+        }else if(location.hash==="#models")el.querySelector("#nw-import").click();
+      }
+      root.addEventListener("hashchange",route);
+      route();
+    }
     const chg = (ev) => { if (!ev.target.closest("#nc-own, #nc-lay")) stale(); };
     fe.addEventListener("input", chg); fe.addEventListener("change", chg);
     el.querySelector("#nc-out").addEventListener("click", (ev) => { if (ev.target.closest(".nc-rerun")) run(el); });
-    fe.addEventListener("submit", (ev) => { ev.preventDefault(); run(el); });
+    fe.addEventListener("submit", (ev) => { ev.preventDefault(); if (!flow?.advance()) run(el); });
     el.querySelector("#nc-uadd").addEventListener("click", () => {
       const msg = el.querySelector("#nc-umsg"), u = readUser(fe);
       try { eng.userItem(userParams(u), users.length); } catch (e) { msg.textContent = e.message; return; }
@@ -463,7 +647,7 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
       if (lastR) run(el, { scroll: "" });
     });
     el.querySelector("#nc-json").addEventListener("click", (ev) => {
-      ev.preventDefault(); if (!lastR) return;
+      ev.preventDefault(); if (!lastR || ev.currentTarget.hidden) return;
       const { map, ...R } = lastR;
       if (R.kt && R.kt.plan) R.kt = { ...R.kt, plan: { ...R.kt.plan, map: undefined } };   // карта покрытия в JSON не нужна
       const url = URL.createObjectURL(new Blob([JSON.stringify(R, null, 1)], { type: "application/json" }));
@@ -485,6 +669,12 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
   });
   document.addEventListener("click", (ev) => {
     const t = ev.target.closest ? ev.target : null;
+    const choice=t?.closest?.("[data-choice]");
+    if(choice){
+      const id=choice.dataset.uid, b=document.querySelector(`#nc-pv-${id} .nc-pv-b[data-m="${choice.dataset.choice}"]`);
+      if(b){b.click(); b.focus({preventScroll:true}); b.scrollIntoView({block:"center"});}
+      return;
+    }
     const pb = t && t.closest(".nc-pv-b");
     if (pb && lastR) {
       const uid = pb.dataset.uid;
@@ -506,7 +696,7 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
       return;
     }
     const a = ev.target.closest && ev.target.closest('a[href="#nc-own"]');
-    if (a) { const d = document.getElementById("nc-own"); if (d) d.open = true; }
+    if (a) { const d = document.getElementById("nc-own"); if (d) { flow?.go(5,true,false); d.open = true; } }
   });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })(typeof window !== "undefined" ? window : globalThis);

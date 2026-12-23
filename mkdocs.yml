@@ -6,6 +6,7 @@ theme:
   language: ru
   font: false
   features:
+    - navigation.tabs
     - navigation.sections
     - navigation.top
     - search.highlight
@@ -27,13 +28,16 @@ markdown_extensions:
   - pymdownx.tasklist: {custom_checkbox: true}
 extra_css:
   - assets/css/site.css
+  - assets/css/navigation.css
 extra_javascript:
   - assets/js/tables.js
 nav:
   - "Главная": index.md
-  - "Чек-лист обследования": chek-list.md
-  - "Классификация квартир": klassifikaciya.md
-  - "Пошаговый алгоритм": algoritm.md
-  - "Калькулятор подбора": calculator.md
-  - "Оборудование К Телеком": oborudovanie.md
-  - "О проекте и команде": o-proekte.md
+  - "Калькулятор": calculator.md
+  - "Каталог": oborudovanie.md
+  - "Теория и инструкции":
+      - "Чек-лист обследования": chek-list.md
+      - "Классификация квартир": klassifikaciya.md
+      - "Алгоритм подбора": algoritm.md
+      - "Формат моделей JSON и XML": router-format.md
+  - "О проекте": o-proekte.md

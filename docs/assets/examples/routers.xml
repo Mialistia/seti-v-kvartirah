@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<routers format="g3-routers" version="1">
+  <router name="Учебный роутер AX" type="Роутер" std="6" wan="1000" lan="4" cls="AX3000" u="1" owned="true">
+    <band ghz="2,4"/>
+    <band ghz="5"/>
+    <eirp ghz="5" dbm="21.5"/>
+    <eirp ghz="2,4" dbm="20"/>
+  </router>
+  <router name="Учебный комплект Mesh" type="Mesh-система" std="6E" wan="2500" lan="2" mesh="EasyMesh" u="2" price="12900" owned="false">
+    <band ghz="2,4"/>
+    <band ghz="5"/>
+    <band ghz="6"/>
+  </router>
+</routers>
