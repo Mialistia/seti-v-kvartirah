@@ -200,7 +200,7 @@
       const total=measured.reduce((sum,d)=>sum+d.cableM,0);
       const signal=R.manualMap?`<p class="nc-legend"><b>Сигнал 5 ГГц, дБм</b> ${NP.RSSI.map(([,col,t])=>`<span><i style="background:${col}"></i>${t}</span>`).join("")}</p>`:"";
       return `<div class="nc-planbox">${root.RoomResult.svg(R,null,true)}</div>${signal}
-      <p>Показаны устройства и трассы из редактора. Для сравнения выберите вариант автоподбора выше.</p>
+      <p>${R.input.plan.connectedOnly?"Проверка подключений. Учитываются только узлы с подтверждённым питанием, портами и трассой до ввода.":"Прогноз размещения по всем узлам, включая неподключённые."} Для сравнения выберите вариант автоподбора выше.</p>
       <h3>Кабель по вашей трассе</h3>`+
       table(["Откуда","Куда","Длина"],nodes.map(d=>[esc(d.uplink==="entry"?"Ввод":nodes.find(n=>n.id===d.uplink)?.name||"—"),esc(d.name),
         !d.uplink?"Нет подключения":Number.isFinite(d.cableM)?f(d.cableM,2)+" м":"Не проложен"]))+
@@ -338,6 +338,7 @@
   // ---------------------------------------------------------------- страница
   const SRC = document.currentScript && document.currentScript.src;   // адрес calc.js — от него ищем ../data/*.json
   const getJson = (name) => root.SetiOfflineData?.[name] ?? fetch(new URL("../data/" + name, SRC || location.href)).then((r) => { if (!r.ok) throw new Error(name + ": " + r.status); return r.json(); });
+  let projects=null,selectedPlan=null;
   let eng = null, meta = {}, users = [], lastR = null, ownPending = false, LAY = null;   // LAY — блок «Планировка» (layout-ui.js)
 let flow = null, printClosed = [];
 root.addEventListener("beforeprint", () => { printClosed = openPrintDetails(document); });
@@ -345,7 +346,7 @@ root.addEventListener("afterprint", () => { restorePrintDetails(printClosed); pr
   function form(plans) {
     const d = { ...defaults(), rooms: "", tariff: "", dev: Object.fromEntries(DEV_KEYS.map(k=>[k,""])) }, W = plans.WT, PL = NE.PLAN_OF;
     const lv = (n) => { const L = NE.LEVELS[n]; return `${L.name} — K ≥ ${L.K} %, TCP ≥ ${L.TCP} Мбит/с`; };
-    return `<div class="nw-tools">
+    return `<div class="project-host"></div><div class="nw-tools">
 <div class="flow-modes" role="group" aria-label="Режим расчёта"><button type="button" id="flow-quick" aria-pressed="true">Быстрый</button><button type="button" id="flow-pro" aria-pressed="false">Профессиональный</button></div>
 <button type="button" id="nw-help">Краткая методичка</button>
 <button type="button" id="nw-import">Мои роутеры · JSON / XML</button>
@@ -536,7 +537,11 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
         v.cable_ok?"прокладка кабеля возможна":"без прокладки кабеля",
         !v.budget?"бюджет не ограничен":""].filter(Boolean).join(" · ");
     }
-    return {go,advance,validate,assumptions};
+    return {go,advance,validate,assumptions,state:()=>({current,pro,example}),restore(data){
+      clear(); example=data.example===true;
+      get("flow-caption").textContent=example?"На основе учебного примера":"Проект восстановлен. Проверьте параметры перед расчётом.";
+      go([1,2,3,4,5].includes(data.current)?data.current:1,data.pro===true,false);
+    }};
   }
   function run(el, o = {}) {
     const fe = el.querySelector("#nc-form"), out = el.querySelector("#nc-out"), er = el.querySelector("#nc-err"), dl = el.querySelector("#nc-json");
@@ -548,6 +553,8 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
     try { lastR = eng.calc(p); } catch (e) { er.textContent = "Ошибка расчёта: " + e.message; er.focus(); out.innerHTML = ""; dl.hidden = true; lastR = null; return null; }
     out.innerHTML = render(lastR, {...meta, assumptions:flow?.assumptions(values)});
     dl.hidden = false;
+    selectedPlan=lastR.input.plan?.manualNetwork?pick(lastR,"@manual","manual"):pvDefault(lastR);
+    projects?.result(out);
     if (LAY) LAY.ran();
     const box = out.querySelector(".nc-pv"), uid = box ? box.id.slice(6) : null;
     const s = o.pick && uid ? pick(lastR, o.pick, "own") : null;
@@ -561,6 +568,7 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
   function pvShow(uid, s, o = {}) {
     const box = document.getElementById("nc-pv-" + uid);
     if (!box || !s || !lastR) return;
+    selectedPlan=s;
     box.querySelector(".nc-pv-out").innerHTML = planView(lastR, s);
     box.querySelectorAll(".nc-pv-b").forEach((b) => {
       const own = b.dataset.m === "own";
@@ -612,6 +620,27 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
           if(!Array.isArray(list)||!list.length||users.length+list.length>5)throw Error("Можно сравнить до пяти своих моделей.");
           list.forEach((u,i)=>eng.userItem(userParams(u),users.length+i));
           users.push(...list);showUsers(el);stale();
+        }
+      });
+      projects=root.WifiProjects?.mount(el,fe,{
+        get:()=>({flow:flow.state(),layout:LAY.project(),routers:users.length?JSON.parse(root.RouterIO.serialize(users,"json")):null,
+          selection:!el.querySelector("#nc-json").hidden&&selectedPlan?{key:selectedPlan.key,m:selectedPlan.m}:null}),
+        prepare:data=>{
+          const list=data.routers?root.RouterIO.parse(JSON.stringify(data.routers),"json",{validate:u=>eng.userItem(userParams(u),0)}):[];
+          const restore=LAY.prepareProject(data.layout);
+          return ()=>{
+            restore();users=list;showUsers(el);ownPending=false;
+            flow.restore(data.flow);lastR=selectedPlan=null;el.querySelector("#nc-out").replaceChildren();el.querySelector("#nc-json").hidden=true;
+            const key=data.selection?.key,mode=data.selection?.m;
+            if(key&&typeof key==="string"&&[...Object.keys(PV)].includes(mode)&&run(el,{scroll:""})){
+              const box=el.querySelector(".nc-pv");
+              if(box)pvShow(box.id.slice(6),pick(lastR,key,mode));
+            }
+          };
+        },
+        current:()=>{
+          if(!lastR||el.querySelector("#nc-json").hidden)throw Error("Сначала пересчитайте проект.");
+          return {R:lastR,s:selectedPlan,assumptions:flow.assumptions(readForm(fe)),view:planView(lastR,selectedPlan),date:meta.updated};
         }
       });
       root.QuickGuide?.mount(el.querySelector("#nw-help"),fe);

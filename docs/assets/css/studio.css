@@ -202,3 +202,7 @@ dialog.rs {padding:0;margin:0;border:0;position:fixed;inset:0;width:100%;height:
  .rs .rs-room-dock button{min-width:46px}
  .rs .rs-pen-dock button{min-width:60px}
 }
+.rs .rs-net-dock,.rs.rs-routing .rs-route-dock{overflow-x:auto;justify-content:flex-start}
+.rs .rs-net-dock [data-a=verified][aria-pressed=true],.rs .rs-route-dock [data-a=orth][aria-pressed=true]{background:#087461;color:#fff}
+.rs.rs-network .rs-edit [data-net-field=powered]{font-weight:600}
+@media(max-width:740px){.rs .rs-net-dock button{min-width:54px}.rs .rs-route-dock button{white-space:nowrap;min-width:max-content!important}}

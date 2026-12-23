@@ -211,3 +211,33 @@ body .gl-tip a {color:#b4f4df}
  .netcalc #nc-form :is(input[type=number],input[type=text],select){font-size:16px;min-width:0}
 }
 @media print{.flow-foot,.flow-sample,#flow-progress,.flow-card button{display:none!important}.flow-card,.flow-result{break-inside:avoid}}
+
+/* Сохранение и сравнение вариантов */
+.md-typeset .netcalc .pj>summary,.pj button{cursor:pointer}
+.pj input,.pj select,.pj button{font:600 14px/1.35 system-ui;color:var(--nw-text);background:var(--nw-sheet);border:1px solid var(--nw-line);min-height:44px;padding:10px 12px;border-radius:10px;max-width:100%;min-width:0}
+.pj input:not([type=file]){min-width:min(100%,240px)}
+.pj button{color:var(--nw-link)}
+.pj button:hover{background:var(--nw-tint)}
+.pj :is([data-pj=save],[data-report]){background:#086b60;color:white}
+.pj :is([data-pj=save],[data-report]):hover{background:#12443d}
+.pj>div:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.pj-tools{padding:8px 18px 16px;border:1px solid var(--nw-line);border-radius:16px;background:var(--nw-sheet)}
+.pj-tools .pj-compare{display:block!important;overflow-x:auto;font-size:15px}
+.md-typeset .pj-compare table:not([class]){width:100%;display:table;table-layout:fixed;font-size:14px}
+.md-typeset .pj-compare :is(td,th){overflow-wrap:anywhere;padding:8px!important;text-align:start}
+.md-typeset .pj-compare tr:nth-child(even){background:var(--nw-bg)}
+.pj [hidden]{display:none!important}
+.wifi-report{display:none}
+@media print{
+ .pj,.project-host{display:none!important}
+ body:has(>.wifi-report)>:not(.wifi-report){display:none!important}
+ body:has(>.wifi-report){display:block!important;background:white!important;color:black!important}
+ body>.wifi-report{display:block!important;font:10pt/1.4 system-ui!important;color:#163432!important;background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .wifi-report h1{font-size:21pt;color:#123e38}
+ .wifi-report :is(h2,h3){break-after:avoid;font-size:14pt}
+ .wifi-report table:not([class]),.wifi-report table[class]{width:100%!important;display:table!important;border-collapse:collapse;font-size:9pt!important;margin:10px 0!important;white-space:normal!important}
+ .wifi-report tr,.wifi-report .nc-planbox{break-inside:avoid}
+ .wifi-report :is(td,th){padding:5px!important;text-align:left!important;border:1px solid #aac2bc!important;overflow-wrap:anywhere}
+ .wifi-report .nc-planbox svg{max-width:100%!important;max-height:135mm!important;min-width:0!important}
+ .wifi-report .nc-planbox{overflow:visible!important}
+}

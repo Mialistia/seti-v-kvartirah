@@ -36,6 +36,7 @@ nav:
   - "Калькулятор": calculator.md
   - "Каталог": oborudovanie.md
   - "Теория и инструкции":
+      - "Практикум": practice.md
       - "Чек-лист обследования": chek-list.md
       - "Классификация квартир": klassifikaciya.md
       - "Алгоритм подбора": algoritm.md

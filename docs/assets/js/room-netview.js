@@ -34,7 +34,13 @@
     const lx = (x + u) / 2 + turn * dy / (span || 1) * offset;
     const ly = (y + v) / 2 - (span ? turn * dx / span * offset : 23);
     const coords = points.map(p => `${p.x},${p.y}`).join(" ");
-    return `<g class="rs-net-cable rs-net-${d.type}${active ? " rs-net-active" : ""}" pointer-events="none"><polyline class="rs-net-cable-halo" points="${coords}"/><polyline class="rs-net-cable-wire" points="${coords}"/><text x="${lx}" y="${ly}">${formatLength.format(length)} м</text></g>`;
+    const parts=active?points.slice(1).map((b,i)=>{
+      const a=points[i],dist=Math.hypot(b.x-a.x,b.y-a.y);
+      if(dist<54)return "";
+      const total=points.slice(1).reduce((sum,p,j)=>sum+Math.hypot(p.x-points[j].x,p.y-points[j].y),0);
+      return `<text x="${(a.x+b.x)/2}" y="${(a.y+b.y)/2+15}">${formatLength.format(length*dist/total)} м</text>`;
+    }).join(""):"";
+    return `<g class="rs-net-cable rs-net-${d.type}${active ? " rs-net-active" : ""}" pointer-events="none"><polyline class="rs-net-cable-halo" points="${coords}"/><polyline class="rs-net-cable-wire" points="${coords}"/><text x="${lx}" y="${ly}">Σ ${formatLength.format(length)} м</text>${parts}</g>`;
   }
 
   function bendHandles(d, points) {
@@ -106,9 +112,10 @@
   function heat(s, X, Y, k, opts) {
     const eng = opts?.eng, plans = opts?.plans, fields = opts?.form?.elements;
     if (!eng?.preview) throw Error("Карта покрытия недоступна.");
-    const points = (s.network || []).filter(d => d.type === "router" || d.type === "ap")
+    const ready=s.connectedOnly?root.RoomNetwork.audit(s.network).ready:null;
+    const points = (s.network || []).filter(d => (!ready||ready.has(d.id))&&(d.type === "router" || d.type === "ap"))
       .map(d => root.RoomNetwork.point(s, d)).filter(Boolean);
-    if (!points.length) throw Error("Для карты покрытия добавьте роутер или точку доступа.");
+    if (!points.length) throw Error(ready?"Нет проверенных узлов. Проверьте трассы, порты и питание.":"Для карты покрытия добавьте роутер или точку доступа.");
 
     const bounds = root.RoomModel.limits(s.rooms);
     const aps = points.map(p => [(p.x - bounds.x) / 100, (p.y - bounds.y) / 100]);
@@ -133,7 +140,7 @@
   }
 
   function warningList(s) {
-    const warnings = root.RoomNetwork.warnings(s);
+    const warnings = s.connectedOnly?root.RoomNetwork.audit(s.network).issues:root.RoomNetwork.warnings(s);
     return warnings.length ? `<details class="rs-net-warnings"><summary>Предупреждения · ${warnings.length}</summary><ul>${warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></details>` : "";
   }
 
@@ -163,6 +170,7 @@
       const room = s.rooms.find(r => r.id === d.roomId);
       return `<h3 class="rs-net-heading">${icon(d.type)}<span>${types[d.type][0]}${room ? `<small>${esc(room.name)}</small>` : ""}</span><button type="button" class="rs-net-clear" data-a="none" title="Снять выделение" aria-label="Снять выделение">×</button></h3>
         ${routePanel(s, d)}
+        <label>Питание<select data-net-field="powered"><option value="0">Не проверено</option><option value="1" ${d.powered?"selected":""}>Подтверждено</option></select></label>
         <label>Название<input data-net-field="name" maxlength="40" value="${esc(name(d))}"></label>
         <label>Подключение (uplink)<select data-net-field="uplink">${uplinkOptions(list, d)}</select></label>
         <div class="rs-row rs-net-numbers"><label>Порты<input data-net-field="ports" type="number" min="1" max="64" step="1" value="${esc(d.ports)}"></label>

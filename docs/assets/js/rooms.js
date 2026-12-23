@@ -357,7 +357,7 @@ function validate(s){
  });
  const materials={};
  for(const [k,v] of Object.entries(s.materials||{}))if(/^\d+-\d+$/.test(k)&&["W1","W2","W3","W6","W7a","W7b","O"].includes(v))materials[k]=v;
- const clean={rooms,openings,materials,network:[]};settings(s,clean);
+ const clean={rooms,openings,materials,network:[]};settings(s,clean);if(s.connectedOnly===true)clean.connectedOnly=true;
  if(typeof s.template==="string"&&/^К[1-5]$/.test(s.template)){
   clean.template=s.template;clean.mirror=s.mirror===true;
  }
@@ -424,6 +424,7 @@ function toPlan(state,opts){
  plan.pos=L.autoPos(plan,L.nsatOf(opts.plans,cls),opts.plans.WT);
  const input=entry(clean);
  plan.pos.entry=P(input.x,input.y);plan.manualNetwork=clean.network.length>0;
+ if(clean.connectedOnly)plan.connectedOnly=true;
  plan.network=plan.manualNetwork?root.RoomNetwork.toPlan(clean):L.defaultNetwork(plan);
  return plan;
 }

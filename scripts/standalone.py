@@ -7,7 +7,7 @@ root = Path(__file__).resolve().parents[1]
 src = root / 'offline'
 out = root / 'WiFi_Calculator.html'
 pages = {'index':'Главная','calculator':'Калькулятор','oborudovanie':'Каталог',
-         'chek-list':'Чек-лист','klassifikaciya':'Классы квартир','algoritm':'Алгоритм',
+         'practice':'Практикум','chek-list':'Чек-лист','klassifikaciya':'Классы квартир','algoritm':'Алгоритм',
          'router-format':'JSON и XML','o-proekte':'О проекте'}
 def read(path):
     return (src/path).read_text(encoding="utf-8")

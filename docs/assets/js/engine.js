@@ -736,7 +736,8 @@
       if(sourcePlan?.door) R.geom.door=sourcePlan.door.map(scaledPoint);
       R.geom.windows=(sourcePlan?.windows||[]).map(pair=>pair.map(scaledPoint));
       if (own?.studio && own.manualNetwork) {
-        const aps = own.network.filter(d => d.type === "router" || d.type === "ap").map(d => d.pos);
+        const ready=own.connectedOnly?root.RoomNetwork.audit(own.network).ready:null;
+        const aps = own.network.filter(d => (!ready||ready.has(d.id))&&(d.type === "router" || d.type === "ap")).map(d => d.pos);
         if (aps.length) {
           const v = preview(q, aps);
           R.manualMap = {step:v.step,pts:v.pts};
