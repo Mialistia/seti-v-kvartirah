@@ -3,6 +3,7 @@
   "use strict";
 
   const maxDevices = 64;
+  const maxBends = 256;
   const defaultPorts = { router: 4, switch: 8, ap: 1 };
   const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
   const byId = (items) => new Map(items.map(item => [item.id, item]));
@@ -11,6 +12,23 @@
     const r = s.rooms.find(room => room.id === device.roomId);
     if (!r) throw Error("Комната устройства не найдена.");
     return { x: r.x + device.x, y: r.y + device.y };
+  }
+
+  function bendInside(b, bend) {
+    return bend && typeof bend === "object" && !Array.isArray(bend) &&
+      [bend.x, bend.y].every(Number.isFinite) && inside(b, bend.x, bend.y);
+  }
+
+  function routeOf(route, uplink, b) {
+    if (route == null) return route;
+    if (uplink === null) throw Error("Сначала выберите, куда подключено устройство.");
+    if (!Array.isArray(route) || route.length > maxBends) {
+      throw Error("Кабельная трасса должна содержать не более 256 поворотов.");
+    }
+    return Array.from(route, bend => {
+      if (!bendInside(b, bend)) throw Error("Поворот кабеля должен находиться в габаритах плана.");
+      return { x: bend.x, y: bend.y };
+    });
   }
 
   function read(s) {
@@ -39,15 +57,47 @@
         throw Error("Устройство должно находиться внутри своей комнаты.");
       }
       const item = { id, type, name: name.trim(), ports, poe, uplink };
-      network.push({ ...item, roomId, x, y });
+      const clean = { ...item, roomId, x, y };
+      if (Object.hasOwn(device, "route")) {
+        const route = routeOf(device.route, uplink, b);
+        if (route !== undefined) clean.route = route;
+      }
+      network.push(clean);
       classic.push({ ...item, pos: [(r.x + x - b.x) / 100, (r.y + y - b.y) / 100] });
     }
     if (classic.length) root.NetLayout.validateNetwork({ W: b.w / 100, H: b.h / 100, network: classic });
-    return { network, classic };
+    return { network, classic, b };
   }
 
   const validate = (s) => read(s).network;
-  const toPlan = (s) => read(s).classic;
+
+  function path(s, d) {
+    if (!Array.isArray(d.route) || d.uplink === null) return [];
+    const source = d.uplink === "entry" ? null : s.network?.find(item => item.id === d.uplink);
+    const start = d.uplink === "entry" ? root.RoomModel.entry(s) : source && point(s, source);
+    if (!start) return [];
+    return [start, ...d.route.map(({ x, y }) => ({ x, y })), point(s, d)];
+  }
+
+  function lengthM(s, d) {
+    const points = path(s, d);
+    if (!points.length) return null;
+    let length = 0;
+    for (let i = 1; i < points.length; i++) {
+      length += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+    }
+    return length / 100;
+  }
+
+  function toPlan(s) {
+    const { network, classic, b } = read(s);
+    const clean = { ...s, network };
+    return classic.map((d, i) => {
+      const device = network[i], cableM = lengthM(clean, device);
+      if (cableM === null) return d;
+      return { ...d, cableM, route: device.route.map(({ x, y }) => [(x - b.x) / 100, (y - b.y) / 100]) };
+    });
+  }
 
   function position(s, x, y, preferredId) {
     if (![x, y].every(Number.isFinite)) throw Error("Неверные координаты устройства.");
@@ -104,9 +154,12 @@
     if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
       throw Error("Неверные свойства сетевого устройства.");
     }
+    const previousUplink = d.uplink;
     for (const key of ["type", "name", "ports", "poe", "uplink"]) {
       if (Object.hasOwn(patch, key)) d[key] = patch[key];
     }
+    if (d.uplink !== previousUplink && Array.isArray(d.route)) d.route = null;
+    if (Object.hasOwn(patch, "route")) d.route = patch.route;
     return validate({ ...s, network });
   }
 
@@ -115,6 +168,7 @@
     return remaining.map(d => {
       let up = d.uplink;
       while (up !== null && up !== "entry" && !keep.has(up)) up = old.get(up).uplink;
+      if (up !== d.uplink && Array.isArray(d.route)) return { ...d, uplink: up, route: null };
       return { ...d, uplink: up };
     });
   }
@@ -140,12 +194,14 @@
   function reflow(before, after) {
     const previous = validate(before), oldRooms = byId(before.rooms), rooms = byId(after.rooms);
     const added = after.rooms.filter(r => !oldRooms.has(r.id));
+    const b = root.RoomModel.limits(after.rooms);
     const remaining = [];
     for (const d of previous) {
       const kept = rooms.get(d.roomId);
       if (!kept) continue;
       const old = oldRooms.get(d.roomId), cut = splitOff(old, kept, added);
       const x = old.x + d.x, y = old.y + d.y;
+      if (Array.isArray(d.route) && d.route.some(bend => !bendInside(b, bend))) d.route = null;
       if (cut && !inside(kept, x, y) && inside(cut, x, y)) {
         remaining.push({ ...d, roomId: cut.id, x: x - cut.x, y: y - cut.y });
       } else {
@@ -168,5 +224,5 @@
     return messages;
   }
 
-  root.RoomNetwork = { validate, add, move, update, remove, reflow, point, toPlan, warnings };
+  root.RoomNetwork = { validate, add, move, update, remove, reflow, point, path, lengthM, toPlan, warnings };
 })(globalThis);

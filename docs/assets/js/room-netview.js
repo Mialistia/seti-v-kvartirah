@@ -20,15 +20,26 @@
     return esc(chars.length > 16 ? chars.slice(0, 15).join("") + "…" : text);
   }
 
-  function cable(d, p, up, X, Y, active) {
-    const x = X(p.x), y = Y(p.y), u = X(up.x), v = Y(up.y);
-    const length = formatLength.format(Math.hypot(p.x - up.x, p.y - up.y) / 100);
-    const dx = x - u, dy = y - v, span = Math.hypot(dx, dy);
+  function cable(d, points, length, active) {
+    let start = points[0], end = points[1], span = 0;
+    for (let i = 1; i < points.length; ++i) {
+      const a = points[i - 1], b = points[i], size = Math.hypot(b.x - a.x, b.y - a.y);
+      if (size <= span) continue;
+      start = a;
+      end = b;
+      span = size;
+    }
+    const {x: u, y: v} = start, {x, y} = end, dx = x - u, dy = y - v;
     const turn = dx < 0 ? -1 : 1, offset = span < 45 ? 24 : 9;
     const lx = (x + u) / 2 + turn * dy / (span || 1) * offset;
     const ly = (y + v) / 2 - (span ? turn * dx / span * offset : 23);
-    const line = `x1="${u}" y1="${v}" x2="${x}" y2="${y}"`;
-    return `<g class="rs-net-cable rs-net-${d.type}${active ? " rs-net-active" : ""}" pointer-events="none"><line class="rs-net-cable-halo" ${line}/><line class="rs-net-cable-wire" ${line}/><text x="${lx}" y="${ly}">${length} м</text></g>`;
+    const coords = points.map(p => `${p.x},${p.y}`).join(" ");
+    return `<g class="rs-net-cable rs-net-${d.type}${active ? " rs-net-active" : ""}" pointer-events="none"><polyline class="rs-net-cable-halo" points="${coords}"/><polyline class="rs-net-cable-wire" points="${coords}"/><text x="${lx}" y="${ly}">${formatLength.format(length)} м</text></g>`;
+  }
+
+  function bendHandles(d, points) {
+    return points.slice(1, -1).map(({x,y}, index) =>
+      `<g class="rs-net-bend rs-net-${d.type}" data-bend="${index}" transform="translate(${x} ${y})" pointer-events="none"><title>Поворот ${index + 1}</title><circle class="rs-net-bend-dot" r="5"/><circle class="rs-net-bend-hit" r="12" fill="transparent" pointer-events="all"/></g>`).join("");
   }
 
   function device(d, p, X, Y, active) {
@@ -45,21 +56,28 @@
   function devices(s, X, Y, selected) {
     const list = s.network || [], net = root.RoomNetwork, id = selectedId(selected);
     if (!list.length) return "";
-    const points = new Map(list.map(d => [d.id, net.point(s, d)]));
     const entry = list.some(d => d.uplink === "entry") ? root.RoomModel.entry(s) : null;
     const links = [], nodes = [];
-    let active = "";
+    let active = "", activeLink = "", bends = "";
     for (const d of list) {
-      const p = points.get(d.id), up = d.uplink === "entry" ? entry : points.get(d.uplink);
+      const p = net.point(s, d), own = d.id === id;
       if (!p) continue;
-      if (up) links.push(cable(d, p, up, X, Y, d.id === id || d.uplink === id));
-      const node = device(d, p, X, Y, d.id === id);
-      if (d.id === id) active = node;
+      const path = net.path(s, d);
+      if (path.length >= 2) {
+        const points = path.map(({x,y}) => ({x:X(x), y:Y(y)}));
+        const link = cable(d, points, net.lengthM(s, d), own || d.uplink === id);
+        if (own) {
+          activeLink = link;
+          bends = bendHandles(d, points);
+        } else links.push(link);
+      }
+      const node = device(d, p, X, Y, own);
+      if (own) active = node;
       else nodes.push(node);
     }
     const inlet = entry ? `<g class="rs-net-entry" transform="translate(${X(entry.x)} ${Y(entry.y)})" pointer-events="none">
       <title>Ввод провайдера</title><circle r="8"/><path d="M-4 0h7M0-3l3 3-3 3"/><text y="18">Ввод</text></g>` : "";
-    return links.join("") + inlet + nodes.join("") + active;
+    return links.join("") + activeLink + inlet + nodes.join("") + active + bends;
   }
 
   const fallbackRSSI = [[-40, "#006837", "≥ −40"], [-50, "#1a9850", "−50…−40"], [-60, "#66bd63", "−60…−50"],
@@ -130,12 +148,21 @@
       list.filter(item => !blocked.has(item.id)).map(item => option(item.id, name(item), current)).join("");
   }
 
+  function routePanel(s, d) {
+    if (!d.uplink) return "";
+    const length = root.RoomNetwork.lengthM(s, d), routed = length !== null;
+    return `<div class="rs-net-route"><small>${routed ? `Длина кабеля · ${formatLength.format(length)} м` : "Кабель не проложен"}</small>
+      <button type="button" data-a="route">${routed ? "Изменить трассу" : "Проложить кабель"}</button>
+      ${routed ? '<button type="button" class="rs-red" data-a="unroute">Удалить трассу</button>' : ""}</div>`;
+  }
+
   function inspector(s, selected, coverage) {
     const list = s.network || [], d = list.find(item => item.id === selectedId(selected));
     const warnings = warningList(s);
     if (d) {
       const room = s.rooms.find(r => r.id === d.roomId);
       return `<h3 class="rs-net-heading">${icon(d.type)}<span>${types[d.type][0]}${room ? `<small>${esc(room.name)}</small>` : ""}</span><button type="button" class="rs-net-clear" data-a="none" title="Снять выделение" aria-label="Снять выделение">×</button></h3>
+        ${routePanel(s, d)}
         <label>Название<input data-net-field="name" maxlength="40" value="${esc(name(d))}"></label>
         <label>Подключение (uplink)<select data-net-field="uplink">${uplinkOptions(list, d)}</select></label>
         <div class="rs-row rs-net-numbers"><label>Порты<input data-net-field="ports" type="number" min="1" max="64" step="1" value="${esc(d.ports)}"></label>
@@ -143,10 +170,12 @@
         <button type="button" class="rs-red rs-net-remove" data-a="del">Удалить устройство</button>${coverage ? legend() : ""}${warnings}`;
     }
     const rows = list.map(item => `<button type="button" data-device-pick="${esc(item.id)}">${icon(item.type)}<span>${esc(name(item))}<small>${types[item.type][0]}</small></span></button>`).join("");
+    const length = list.reduce((sum, item) => sum + (root.RoomNetwork.lengthM(s, item) ?? 0), 0);
     return `<h3 class="rs-net-heading">Устройства${list.length ? `<small>${list.length}</small>` : ""}</h3>
+      ${list.length ? `<div class="rs-net-total">Кабели · <strong>${formatLength.format(length)} м</strong></div>` : ""}
       ${list.length ? `<div class="rs-net-list">${rows}</div>` : '<div class="rs-net-tip">Выберите тип устройства и нажмите на план.</div>'}
       ${coverage ? legend() : ""}${warnings}`;
   }
 
-  root.RoomNetView = { devices, heat, inspector };
+  root.RoomNetView = { devices, heat, heatPaths, inspector };
 })(globalThis);

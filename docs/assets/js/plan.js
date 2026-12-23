@@ -99,7 +99,7 @@
     return (o ? `<p class="nc-legend"><b>Уровень сигнала 5 ГГц, дБм</b>${q("rssi")} (медиана): ${RSSI.map(([, col, t]) => `<span><i style="background:${col}"></i>${t}</span>`).join("")}<br>` +
       `<small>KPI уровня «${esc(kpi.name)}»${q("kpi")} — P<sub>z</sub>${q("pz")} ≥ ${f(kpi.Pz)} дБм в худшей зоне с запасом на замирания z·σ, поэтому медиана на карте должна быть выше порога.</small></p>` : "") +
       `<p class="nc-legend"><span><i class="nc-sq"></i>ввод кабеля</span><span><i class="nc-dot" style="background:#283593"></i>1 — корневой узел${q("node")}</span>` +
-      `<span><i class="nc-dot" style="background:#00897b"></i>2, 3 — спутники</span><span><i class="nc-ln"></i>кабель (схема трассы)${q("cable")}</span>` +
+      `<span><i class="nc-dot" style="background:#00897b"></i>2, 3 — спутники</span>${root.RoomResult&&(R.input?.plan?.draft||!R.geom.own)?"":'<span><i class="nc-ln"></i>кабель (схема трассы)</span>'}` +
       (pl ? `<span><i class="nc-ln nc-pl"></i>Powerline (условная связь по электросети)${q("pl")}</span>` : "") + `</p>` + wallLegend(R);
   }
 

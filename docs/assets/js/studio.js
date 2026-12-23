@@ -56,6 +56,7 @@ L.mount=function(host,opts){
  host.innerHTML=`<div class="rs-start"><b>План квартиры</b><div><button type="button" data-studio-open>Открыть редактор</button> <button type="button" data-plans>Планировки</button> <button type="button" data-blank>С нуля</button> <button type="button" data-reset hidden>Вернуть прежние параметры</button></div><p></p></div><details><summary>Прежний редактор · старые JSON и подложка</summary><div class="rs-legacy"></div></details>`;
  const field=n=>opts.form.elements[n],details=host.querySelector("details"),reset=host.querySelector("[data-reset]");
  const N=root.RoomNetwork,V=root.RoomNetView,T=root.RoomTemplates;
+ let routing=null;
  let net=false,device="",coverage=false,chosen="К3",mirror=false;
  let previous,active=null,s=M.demo(),saved=true,sel=1,opening=0,wall="",mode="select",undo=[],redo=[],drag=null,view,timer;
  try{const item=localStorage.getItem(storage);if(item)s=M.validate(JSON.parse(item))}catch{saved=false}
@@ -77,9 +78,9 @@ L.mount=function(host,opts){
  <div class="rs-net-panel"><h3>Устройства</h3>${["router","switch","ap"].map(k=>btn(k,networkTools[k])).join("")}
  <hr>${btn("coverage","Карта 5 ГГц","coverage")}<p>Выберите устройство и нажмите на план. Потяните за значок, чтобы переместить его.</p>
  <p>Покрытие зависит от положения роутеров и точек доступа. Автоподбор оборудования работает отдельно.</p>
- <p>Длины линий показаны по прямой. Для монтажа уточните трассы.</p></div></aside>
+ <p>Выберите устройство и нажмите «Проложить кабель». Поставьте точки поворота от источника к устройству.</p></div></aside>
  <div class="rs-work"><svg class="rs-paper" aria-label="Планировка"></svg><div class="rs-guide"></div><div class="rs-empty"><b>Первая комната</b><div>${btn("first","Гостиная","new","rs-main")+btn("draw","Нарисовать","draw")}</div>${btn("templates","Готовые планировки","templates")}</div><div class="rs-hud">${btn("out","Уменьшить","minus","",true)}<span></span>${btn("in","Увеличить","new","",true)+btn("fit","Вместить план","fit","",true)}</div>
- <div class="rs-dock rs-room-dock">${btn("types","Добавить","new","rs-mobile")+Object.entries(tools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-net-dock">${Object.entries(networkTools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-msg" role="status"></div></div>
+ <div class="rs-dock rs-room-dock">${btn("types","Добавить","new","rs-mobile")+Object.entries(tools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-net-dock">${Object.entries(networkTools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-route-dock"><b></b>${btn("backpoint","Шаг назад","undo")+btn("finish","Готово","","rs-main")+btn("abort","Отмена","close")}</div><div class="rs-msg" role="status"></div></div>
  <aside class="rs-edit"></aside></div>
  <dialog class="rs-gallery" aria-label="Готовые планировки"><div class="rs-ghead"><div><b>Готовые планировки</b><p>Выберите квартиру, затем откройте её для редактирования.</p></div>${btn("dismiss","Закрыть","close","",true)}</div>
  <div class="rs-cards"></div><div class="rs-gfoot">${btn("mirror","Отразить","mirror")}<small>Текущий план и сеть можно вернуть через отмену.</small>${btn("use","Открыть план","","rs-main")}</div></dialog>`;
@@ -110,7 +111,24 @@ L.mount=function(host,opts){
  const line=(x,y,u,v,attr)=>`<line x1="${x}" y1="${y}" x2="${u}" y2="${v}" ${attr}/>`;
  const seg=(z,a,b,attr)=>z.v?line(X(z.c),Y(a),X(z.c),Y(b),attr):line(X(a),Y(z.c),X(b),Y(z.c),attr);
  const label=(x,y,t,size,color="#263448",weight=600)=>`<text x="${x}" y="${y}" font-size="${size}" text-anchor="middle" fill="${color}" font-weight="${weight}">${esc(t)}</text>`;
+ function routed(points){
+  return {...s,network:N.update(s,device,{route:points})};
+ }
+ function bendPoint(p,prev){
+  const b=M.limits(s.rooms);
+  if(p.x<b.x-12/view.k||p.y<b.y-12/view.k||p.x>b.x+b.w+12/view.k||p.y>b.y+b.h+12/view.k)throw Error("Укажите точку в пределах плана.");
+  const pos={};
+  for(const a of ["x","y"]){
+   const size=a==="x"?"w":"h";
+   const lines=s.rooms.flatMap(r=>[r[a],r[a]+r[size]]);
+   if(prev)lines.push(prev[a]);
+   const near=lines.sort((u,v)=>Math.abs(u-p[a])-Math.abs(v-p[a]))[0];
+   pos[a]=M.clamp(Math.abs(near-p[a])*view.k<9?near:Math.round(p[a]),b[a],b[a]+b[size]);
+  }
+  return pos;
+ }
  function render(q=s,bad=false){
+ if(routing&&q===s)q=routed(routing);
  const k=view.k,A=q.rooms,walls=M.walls(A),step=k*(k<.24?100:k<.55?50:25);
  paper.style.backgroundSize=`${step}px ${step}px`;paper.style.backgroundPosition=`${X(0)-step/2}px ${Y(0)-step/2}px`;
  paper.dataset.mode=mode;$(".rs-hud span").textContent=Math.round(200*k)+"%";
@@ -165,6 +183,11 @@ L.mount=function(host,opts){
  g+=`<path stroke="transparent" stroke-width="19" d="M0 0H${l}"/></g>`;
  }
  if(net)g+=V.devices(q,X,Y,device);
+ if(routing){
+  const node=q.network.find(t=>t.id===device);
+  $(".rs-route-dock b").textContent=N.lengthM(q,node).toFixed(2).replace(".",",")+" м";
+  $('[data-a="backpoint"]').disabled=!routing.length;
+ }
  paper.innerHTML=g;
  }
 
@@ -172,7 +195,11 @@ L.mount=function(host,opts){
  const options=(items,v,name)=>items.map(t=>`<option value="${t}" ${t===v?"selected":""}>${esc(name(t))}</option>`).join("");
  const num=(key,n,t)=>`<label>${t}, см<input data-field="${key}" type="number" step="1" value="${n}"></label>`;
  function syncTools(){
- d.classList.toggle("rs-network",net);
+ d.classList.toggle("rs-network",net);d.classList.toggle("rs-routing",!!routing);
+ if(routing){
+  $(".rs-guide").textContent="Отмечайте повороты от источника к устройству. Последний отрезок до него добавится сам.";
+  ins.innerHTML=`<h3>Прокладка кабеля</h3><p>Поворотов — ${routing.length}. Поставьте следующую точку на стене или потяните за угол. Для прямого участка нажмите «Готово» без точек.</p><p>Длина указана в плоскости плана, без монтажного запаса.</p>`;
+ }
  for(const b of d.querySelectorAll(".rs-dock button,.rs-net-panel button,.rs-tabs button")){
   const a=b.dataset.a,on=a==="coverage"?coverage:a==="net"?net:a==="rooms"?!net:a===mode;
   b.classList.toggle("rs-active",on);b.setAttribute("aria-pressed",String(on));
@@ -230,6 +257,16 @@ L.mount=function(host,opts){
  view.k=k;render();
  }
  function act(a){
+ if(routing){
+  if(a==="finish"){
+   const next=routed(routing);routing=null;commit(next);return;
+  }
+  if(a==="backpoint"||a==="undo"){routing.pop();refresh();return}
+  if(a==="abort"){routing=null;refresh();return}
+  if(!["fit","in","out"].includes(a)){tell("Завершите прокладку или нажмите «Отмена».");return}
+ }
+ if(a==="route"&&device){routing=[];mode="select";refresh();return}
+ if(a==="unroute"&&device){commit(routed(null));return}
  const n=M.copy(s),r=room(),o=op();
  if(a==="templates"){chosen=s.template||"К3";mirror=!!s.mirror;cards();gallery.showModal();return}
  if(a==="mirror"){mirror=!mirror;cards();return}
@@ -311,6 +348,16 @@ L.mount=function(host,opts){
  let kind="pan";
  if(e.button===1||mode==="pan")kind="pan";
  else if(net){
+  const bend=e.target.closest("[data-bend]");
+  if(bend&&device){
+   drag={kind:"bend",index:Number(bend.dataset.bend),id:e.pointerId,x:e.clientX,y:e.clientY,p};
+   paper.setPointerCapture(e.pointerId);return;
+  }
+  if(routing){
+   const temp=routed(routing),path=N.path(temp,temp.network.find(t=>t.id===device));
+   const next=routing.concat(bendPoint(p,path.at(-2)));
+   routed(next);routing=next;refresh();return;
+  }
   const node=e.target.closest("[data-device]")?.dataset.device;
   if(node&&s.network.some(t=>t.id===node)){
    device=node;mode="select";kind="device";
@@ -336,6 +383,14 @@ L.mount=function(host,opts){
  if(!t.moved&&Math.hypot(dx,dy)<4)return;t.moved=true;
  if(t.kind==="pan"){view.x=t.view.x-dx/view.k;view.y=t.view.y-dy/view.k;render();return}
  const q=M.copy(s),p=coord(e),r=q.rooms.find(a=>a.id===sel),round=e.altKey?Math.round:snap;
+ if(t.kind==="bend"){
+  try{
+   const points=(routing||s.network.find(d=>d.id===device).route).slice();
+   points[t.index]=bendPoint(p);
+   t.next=routed(points);t.points=points;t.bad=false;render(t.next);
+  }catch{t.bad=true}
+  return;
+ }
  if(t.kind==="device"){
   const start=N.point(s,s.network.find(d=>d.id===device));
   try{
@@ -386,6 +441,11 @@ L.mount=function(host,opts){
  paper.addEventListener("pointerup",e=>{
  if(!drag||drag.id!==e.pointerId)return;
  safe(()=>{motion(e);const t=drag;drag=null;
+ if(t.kind==="bend"){
+  if(t.bad||!t.next){refresh();return}
+  if(routing){routing=t.points;refresh()}else commit(t.next);
+  return;
+ }
  if(t.kind==="device"){
   if(t.bad){tell("Оставьте устройство внутри комнаты.");refresh()}
   else if(t.next)commit(t.next);else refresh();
@@ -405,8 +465,9 @@ L.mount=function(host,opts){
  paper.addEventListener("pointercancel",cancel);
  paper.addEventListener("lostpointercapture",()=>{if(drag)cancel()});
  paper.addEventListener("wheel",e=>{e.preventDefault();if(!drag)zoom(e.deltaY<0?1.12:1/1.12,coord(e))},{passive:false});
- d.addEventListener("cancel",e=>{if(gallery.open)return;if(drag||mode!=="select"||$(".rs-types").classList.contains("rs-show")){e.preventDefault();pick();cancel()}});
+ d.addEventListener("cancel",e=>{if(gallery.open)return;if(routing){e.preventDefault();routing=null;cancel();return}if(drag||mode!=="select"||$(".rs-types").classList.contains("rs-show")){e.preventDefault();pick();cancel()}});
  d.addEventListener("keydown",e=>{
+ if(routing&&e.key==="Enter"&&!e.target.closest("button")){e.preventDefault();safe(()=>act("finish"));return}
  if(gallery.open||e.target.matches("input,select")||drag)return;
  const mod=e.ctrlKey||e.metaKey;
  const a=mod&&e.code==="KeyZ"?(e.shiftKey?"redo":"undo"):mod&&e.code==="KeyY"?"redo":mod&&e.code==="KeyD"?"copy":e.key==="Delete"?"del":null;

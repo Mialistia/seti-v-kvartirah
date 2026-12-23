@@ -1,0 +1,233 @@
+.qg-dialog {
+  --qg-ink: #164c4b;
+  --qg-muted: #385954;
+  --qg-panel: #fff;
+  --qg-surface: #eef4f1;
+  --qg-line: #d7e4de;
+  --qg-accent: #067668;
+  --qg-focus: #067668;
+  box-sizing: border-box;
+  width: min(45rem, calc(100% - 2rem));
+  max-width: none;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--qg-line);
+  border-radius: 20px;
+  background: var(--qg-panel);
+  color: var(--qg-ink);
+  box-shadow: 0 20px 70px #112c2940;
+  font: normal 15px/1.5 system-ui, sans-serif;
+  text-align: start;
+}
+
+.qg-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.qg-dialog::backdrop {
+  background: #102b2ab3;
+}
+
+html:has(.qg-dialog[open]) {
+  overflow: hidden;
+}
+
+[data-md-color-scheme="slate"] .qg-dialog {
+  color-scheme: dark;
+  --qg-ink: #effaf6;
+  --qg-muted: #c1d9d2;
+  --qg-panel: #172625;
+  --qg-surface: #203532;
+  --qg-line: #3d5953;
+  --qg-focus: #82dcc7;
+}
+
+.qg-header {
+  position: relative;
+  padding: 18px 64px 16px 24px;
+  background: var(--qg-panel);
+}
+
+.qg-header h2 {
+  margin: 0;
+  color: inherit;
+  font: 750 clamp(22px, 5vw, 29px)/1.2 system-ui, sans-serif;
+}
+
+.qg-header p {
+  margin: 5px 0 0;
+  color: var(--qg-muted);
+}
+
+.qg-steps {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  padding: 1px 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  background: var(--qg-line);
+}
+
+.qg-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 18px;
+  background: var(--qg-surface);
+}
+
+.qg-steps li:nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+.qg-steps h3 {
+  margin: 0 0 3px;
+  color: inherit;
+  font: 700 15px/1.3 system-ui, sans-serif;
+}
+
+.qg-steps p {
+  margin: 0;
+  color: var(--qg-muted);
+  font-size: 14px;
+}
+
+.qg-icon {
+  display: grid;
+  flex: 0 0 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--qg-panel);
+  color: var(--qg-focus);
+}
+
+.qg-dialog svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.qg-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 13px 24px;
+}
+
+.qg-preference {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--qg-muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.qg-preference input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  appearance: auto;
+  accent-color: var(--qg-accent);
+}
+
+.qg-close,
+.qg-start {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font: 700 15px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.qg-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  min-width: 44px;
+  background: var(--qg-surface);
+  color: var(--qg-ink);
+}
+
+.qg-close:hover {
+  border-color: var(--qg-focus);
+}
+
+.qg-start {
+  padding: 8px 14px;
+  background: var(--qg-accent);
+  color: #fff;
+}
+
+.qg-start:hover {
+  background: #086459;
+}
+
+.qg-dialog :focus-visible {
+  outline: 2px solid var(--qg-focus);
+  outline-offset: 3px;
+}
+
+.qg-header h2:focus {
+  outline: none;
+}
+
+@media (max-width: 540px) {
+  .qg-dialog {
+    width: calc(100% - 1rem);
+    max-height: calc(100vh - 1rem);
+    max-height: calc(100dvh - 1rem);
+    border-radius: 13px;
+  }
+
+  .qg-header {
+    padding: 14px 59px 13px 15px;
+  }
+
+  .qg-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .qg-steps li {
+    padding: 11px 14px;
+  }
+
+  .qg-footer {
+    padding: 8px 14px 12px;
+  }
+
+  .qg-start {
+    flex: 1 0 auto;
+  }
+}
+
+@media print {
+  html:has(.qg-dialog[open]) {
+    overflow: visible;
+  }
+
+  .qg-dialog[open],
+  .qg-dialog::backdrop,
+  .qg-trigger {
+    display: none !important;
+  }
+}
