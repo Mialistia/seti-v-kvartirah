@@ -126,3 +126,50 @@ test("Варианты К1–К5 сохраняют классы и площад
   assert.equal(plan.roomCount,Number(cls[1])-1);
  }
 });
+
+test("Карандаш — поворот от левой границы до нижней, две комнаты без потери площади",()=>{
+ const s=M.empty(),r=M.room("living",1,100,50,450,400);
+ s.rooms.push(r);
+ s.profile={mat:"W3",cm:9,bearing:false};
+ r.lines=[{p:[0,300,300,300]},{p:[300,300,300,400],style:{mat:"W1",cm:22,bearing:true}}];
+ r.labels=[{x:100,y:350,name:"Кабинет",type:"office"}];
+ const q=M.validate(JSON.parse(JSON.stringify(s)));
+ assert.deepEqual(q,s);
+ assert.deepEqual(M.zones(r).map(z=>z.area),[15,3]);
+ const p=M.toPlan(q,{eng,plans});
+ assert.equal(p.rooms[1][0],"Кабинет");
+ assert.equal(p.roomCount,2);
+ assert.equal(p.rooms[0][2].length,2);
+ assert.deepEqual(p.walls,[[0,3,3,3,"W3"],[3,3,3,4,"W1"]]);
+ const result=eng.calc({...NetCalcUI.toParams(NetCalcUI.defaults()).p,plan:p,area:p.area,cls:p.cls});
+ assert.equal(result.geom.rooms.length,2);
+ assert.match(NetCalcUI.render(result),/Кабинет/);
+ r.lines[0].door=110;
+ assert.equal(M.toPlan(s,{eng,plans}).walls.filter(w=>w[4]==="W4").length,1);
+});
+test("Перегородки — прямой разрез, незамкнутая и наклонная стена, защита от наложения",()=>{
+ const s=M.empty(),r=M.room("living",1,0,0,450,400);
+ s.rooms.push(r);
+ r.lines=[{p:[225,0,225,400]}];
+ assert.deepEqual(M.zones(r).map(z=>z.area),[9,9]);
+ r.lines=[{p:[0,200,125,200]},{p:[125,200,220,110]}];
+ const plan=M.toPlan(s,{eng,plans});
+ assert.equal(plan.rooms.length,1);assert.equal(plan.walls.length,2);
+ r.lines.push({p:[120,200,15,200]});
+ assert.throws(()=>M.validate(s),/накладываются/);
+ r.lines=[{p:[225,0,225,401]}];assert.throws(()=>M.validate(s));
+ r.lines=[{p:[225,0,225,400],style:{mat:"W2",cm:-1,bearing:true}}];assert.throws(()=>M.validate(s));
+ const d=M.demo();d.rooms[0].lines=[{p:[225,0,225,410]}];assert.throws(()=>M.validate(d),/проём/);
+});
+test("Части общей стены, наследование, сохранение и изменение материала",()=>{
+ const s=M.empty();s.rooms.push(M.room("living",1,0,0,300,400),M.room("bed",2,300,0,300,400));
+ const w=M.walls(s.rooms).find(w=>w.n);
+ s.profile={mat:"W3",cm:8,bearing:false};
+ M.editPiece(s,w,20,null,150);
+ M.editPiece(s,w,300,{mat:"W1k",cm:30,bearing:true});
+ const plan=M.toPlan(JSON.parse(JSON.stringify(s)),{eng,plans});
+ assert.deepEqual(plan.walls,[[3,0,3,1.5,"W3"],[3,1.5,3,4,"W1k"]]);
+ assert.equal(plan.draft.overrides[w.key][1].style.cm,30);
+ assert.equal(plan.draft.overrides[w.key][1].style.bearing,true);
+ assert.ok(eng.preview({plan,cls:plan.cls},[[1,1]]).pts.length);
+});
