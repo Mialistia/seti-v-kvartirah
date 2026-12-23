@@ -91,3 +91,19 @@ test("Изменение габаритов сбрасывает вышедши�
   assert.equal(network[0].route, null);
   assert.deepEqual(network[1].route, [{ x: 200, y: 0 }]);
 });
+
+test("Проверка цепочки от точки доступа до ввода",()=>{
+ const devices=setup().network.map((d,i,a)=>({...d,powered:true,route:[],uplink:i?a[i-1].id:"entry"}));
+ assert.equal(N.audit(devices).ready.size,3);
+ devices[1].powered=false;
+ assert.deepEqual([...N.audit(devices).ready],[devices[0].id]);
+ devices[1].powered=true;
+ devices[0].route=null;
+ assert.equal(N.audit(devices).ready.size,0);
+ devices[0].route=[];devices[1].ports=1;
+ assert.equal(N.audit(devices).ready.size,1);
+});
+test("Кабель под прямым углом сохраняет заданные точки",()=>{
+ const a={x:0,y:20},b={x:30,y:0};
+ assert.deepEqual(N.orthogonal([a,a,b]),[a,{x:30,y:20},b]);
+});

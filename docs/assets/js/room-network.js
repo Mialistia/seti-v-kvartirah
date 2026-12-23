@@ -57,6 +57,7 @@
         throw Error("Устройство должно находиться внутри своей комнаты.");
       }
       const item = { id, type, name: name.trim(), ports, poe, uplink };
+      if(device.powered===true)item.powered=true;
       const clean = { ...item, roomId, x, y };
       if (Object.hasOwn(device, "route")) {
         const route = routeOf(device.route, uplink, b);
@@ -155,7 +156,7 @@
       throw Error("Неверные свойства сетевого устройства.");
     }
     const previousUplink = d.uplink;
-    for (const key of ["type", "name", "ports", "poe", "uplink"]) {
+    for (const key of ["type", "name", "ports", "poe", "uplink", "powered"]) {
       if (Object.hasOwn(patch, key)) d[key] = patch[key];
     }
     if (d.uplink !== previousUplink && Array.isArray(d.route)) d.route = null;
@@ -224,5 +225,36 @@
     return messages;
   }
 
-  root.RoomNetwork = { validate, add, move, update, remove, reflow, point, path, lengthM, toPlan, warnings };
+  function audit(network){
+    const by=byId(network),problems=new Map(),ready=new Set();
+    for(const node of network){
+      let d=node;
+      const seen=new Set();
+      while(d){
+        let reason="";
+        if(seen.has(d.id))reason="цикл";
+        else if(!d.uplink)reason="нет подключения";
+        else if(1+network.filter(x=>x.uplink===d.id).length>d.ports)reason="не хватает портов";
+        else if(!Array.isArray(d.route))reason="нет трассы кабеля";
+        else if(!d.powered)reason="питание не подтверждено";
+        else if(d.uplink==="entry"&&d.type!=="router")reason="нет роутера на вводе";
+        else if(d.uplink!=="entry"&&!by.has(d.uplink))reason="нет источника";
+        if(reason){problems.set(node.id,`${node.name} — ${d===node?"":d.name+" / "}${reason}`);break}
+        if(d.uplink==="entry"){ready.add(node.id);break}
+        seen.add(d.id);d=by.get(d.uplink);
+      }
+    }
+    return {ready,issues:[...problems.values()]};
+  }
+  function orthogonal(points){
+    const out=[];
+    for(const p of points){
+      const prev=out.at(-1);
+      if(prev&&prev.x===p.x&&prev.y===p.y)continue;
+      if(prev&&prev.x!==p.x&&prev.y!==p.y)out.push({x:p.x,y:prev.y});
+      out.push(p);
+    }
+    return out;
+  }
+  root.RoomNetwork = { audit, orthogonal, validate, add, move, update, remove, reflow, point, path, lengthM, toPlan, warnings };
 })(globalThis);

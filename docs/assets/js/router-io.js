@@ -254,6 +254,13 @@
   <button type="button" class="md-button" data-router-export="xml">Экспорт XML</button>
 </div>
 <p class="router-io-status" role="status" aria-live="polite"></p>
+<details class="pj"><summary>Библиотека роутеров</summary>
+<p>До 100 моделей в этом браузере. Для резервной копии экспортируйте модели из G3.</p>
+<button type="button" data-library-save>Сохранить модели G3</button>
+<label>Модель <select data-library-list></select></label>
+<button type="button" data-library-add>Добавить в G3</button>
+<button type="button" data-library-remove>Удалить из библиотеки</button>
+</details>
 <details><summary>Формат файлов и образцы</summary>
   <p>Файл G3 версии 1 содержит от одной до пяти моделей. Импорт добавляет их к вашему списку. В файле укажите название, тип, стандарт Wi-Fi, диапазоны, скорость WAN и число LAN-портов. Добавляйте необязательные поля, если значения известны. Кодировка UTF-8, до 64 КиБ.</p>
   <div class="router-io-examples">
@@ -268,6 +275,47 @@
       status.textContent = text;
       status.classList.toggle("nc-err", error);
     };
+    const key="seti.models.v1", select=host.querySelector("[data-library-list]");
+    function readLibrary(){
+      const items=JSON.parse(localStorage.getItem(key)||"[]");
+      check(Array.isArray(items)&&items.length<=100,"ошибка чтения библиотеки");
+      return items.map(raw=>parse(raw,"json",{validate})[0]);
+    }
+    function refreshLibrary(items){
+      select.replaceChildren();
+      for(const m of items)select.add(new Option(m.name+" · Wi-Fi "+m.std+" · "+m.lan+" LAN",serialize([m],"json")));
+      select.disabled=!items.length;
+      if(!items.length)select.add(new Option("Пока нет моделей",""));
+    }
+    function library(action){
+      try{
+        let items=readLibrary();
+        if(action==="save"){
+          const models=getUsers();
+          check(models.length,"сначала добавьте модель в G3");
+          const all=new Map([...items,...models].map(m=>[serialize([m],"json"),m]));
+          check(all.size<=100,"в библиотеке помещается 100 моделей");
+          items=[...all.keys()].map(raw=>parse(raw,"json",{validate})[0]);
+        }else if(action){
+          const selected=items.find(m=>serialize([m],"json")===select.value);
+          check(selected,"выберите сохранённую модель");
+          if(action==="add"){
+            check(!getUsers().some(m=>serialize([m],"json")===select.value),"модель уже есть в G3");
+            add([selected]);say("Добавлена модель "+selected.name);return;
+          }
+          if(!root.confirm("Удалить из библиотеки модель «"+selected.name+"»?"))return;
+          items=items.filter(m=>m!==selected);
+        }
+        if(action){
+          localStorage.setItem(key,JSON.stringify(items.map(m=>serialize([m],"json"))));
+          say("В библиотеке моделей — "+items.length);
+        }
+        refreshLibrary(items);
+      }catch(e){if(action)say("Библиотека: "+e.message,true)}
+    }
+    library();
+    for(const action of ["save","add","remove"])
+      host.querySelector("[data-library-"+action+"]").onclick=()=>library(action);
     importButton.addEventListener("click", () => input.click());
     input.addEventListener("change", async () => {
       const file = input.files[0];

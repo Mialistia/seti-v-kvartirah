@@ -750,6 +750,11 @@
       value: () => (custom() ? bare(S.pl) : null),
       errors: () => (custom() ? LA.check(S.pl).err : []),
       ran: () => { if (S.changed) { S.changed = false; render(); } },
+      restore(pl) {
+        if(pl)adopt(pl,"План из проекта");
+        else { S.pl=null;S.base=null;S.undo=null;S.hist=[];S.fut=[];S.note=""; }
+        render();
+      },
       state: () => S,
       open: (v) => openK(v), close: () => closeK(),
     };
