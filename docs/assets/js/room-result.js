@@ -35,7 +35,7 @@
 
     const bounds = draft ? M.limits(draft.rooms) : { x: 0, y: 0, w: cm(g.W), h: cm(g.H) };
     const X = x => x - bounds.x, Y = y => y - bounds.y;
-    const s = draft ? draft.rooms.map(r => [r.name, r.type, [[X(r.x), Y(r.y), X(r.x + r.w), Y(r.y + r.h)]]]) :
+    const s = draft ? M.roomsOf(draft.rooms).map(({name,type,parts,r})=>[name,type,parts.map(([x,y,u,v])=>[X(r.x+x),Y(r.y+y),X(r.x+u),Y(r.y+v)])]) :
       g.rooms.map(([name, code, parts]) => [name, typeByCode[code], parts.map(part => part.map(cm))]);
     const pad = 40, width = bounds.w + 2 * pad, height = bounds.h + 2 * pad;
     const out = [`<svg class="nc-plan nc-room-result" viewBox="-${pad} -${pad} ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img">`,
@@ -59,8 +59,16 @@
       const segment = (w, a, b) => w.v ? [X(w.c), Y(a), X(w.c), Y(b)] : [X(a), Y(w.c), X(b), Y(w.c)];
       for (const w of walls) {
         const material = draft.materials[w.key];
-        const [width, color] = w.n ? root.NetPlan.WALL[material || "W2"] || [10, wallColor] : [14, wallColor];
-        if (material !== "O") out.push(line(segment(w, w.a, w.b), color, width));
+        if(material!=="O")for(const {a,b,style} of M.pieces(draft,w)){
+          const color=style.bearing?"#172739":root.NetPlan.WALL[style.mat]?.[1]||wallColor;
+          out.push(line(segment(w,a,b),color,style.cm));
+        }
+      }
+      for(const r of draft.rooms)for(const l of r.lines||[]){
+        const {p:[x,y,u,v],style}=l;
+        if(l.door)holes.push([M.doorPoints(l).map((a,j)=>j%2?Y(r.y+a):X(r.x+a)),"door"]);
+        const st=style||draft.profile||M.standard;
+        out.push(line([X(x+r.x),Y(y+r.y),X(u+r.x),Y(v+r.y)],st.bearing?"#172739":root.NetPlan.WALL[st.mat]?.[1]||wallColor,st.cm));
       }
       for (const item of draft.openings) {
         const w = M.locate(draft, item, walls);

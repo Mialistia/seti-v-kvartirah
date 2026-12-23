@@ -114,7 +114,7 @@
     const aps = points.map(p => [(p.x - bounds.x) / 100, (p.y - bounds.y) / 100]);
     const constr = fields?.constr?.value || "", loss = Number(fields?.L_W1?.value);
     const L_W1 = loss >= 1 && loss <= 40 ? loss : null;
-    const key = JSON.stringify([s.rooms, s.openings, s.materials, aps, constr, L_W1]);
+    const key = JSON.stringify([s.rooms, s.openings, s.materials, s.profile, s.overrides, aps, constr, L_W1]);
     if (!cache || cache.key !== key || cache.eng !== eng || cache.plans !== plans) {
       const plan = root.RoomModel.toPlan(s, opts);
       const view = eng.preview({ plan, cls: plan.cls, constr, L_W1 }, aps);

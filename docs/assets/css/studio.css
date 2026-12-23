@@ -184,3 +184,21 @@ dialog.rs {padding:0;margin:0;border:0;position:fixed;inset:0;width:100%;height:
 .rs.rs-routing .rs-net-panel {display:none}
 .rs.rs-routing .rs-route-dock button {min-width:0}
 .nc-room-result .rs-net-node,.nc-room-result .rs-net-hit {pointer-events:none;cursor:default}
+.rs .rs-pen-dock,.rs.rs-drawing .rs-room-dock {display:none}
+.rs.rs-drawing .rs-pen-dock {display:flex}
+.rs .rs-dock button[data-a=pen],.rs .rs-room-panel button[data-a=defaults]{color:#056854;background:#e2f5ee}
+.rs .rs-dock button[data-a=angle]{color:#075b4c;background:#d3f0e5;min-width:76px}
+.rs .rs-dock button[data-a=endwall]{background:#087461;color:white}
+.rs .rs-dock button[data-a=endwall]:disabled{opacity:.5}
+.rs .rs-room-dock{overflow-x:auto;max-width:98%}
+.rs .rs-edit>button{margin:4px 0}
+.rs .rs-edit select{max-width:100%}
+.rs.rs-drawing .rs-guide {color:#065947;background:#ebfff8}
+.rs.rs-drawing .rs-paper * {cursor:crosshair!important}
+.rs .rs-edit [data-field=bearing]{font-weight:600}
+@media(max-width:900px){
+ .rs .rs-edit>button[data-a] span{display:inline}
+ .rs .rs-edit>button[data-a]{flex:none}
+ .rs .rs-room-dock button{min-width:46px}
+ .rs .rs-pen-dock button{min-width:60px}
+}

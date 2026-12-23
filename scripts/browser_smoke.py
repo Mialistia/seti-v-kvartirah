@@ -54,6 +54,25 @@ window.addEventListener("load", () => {
   studio('undo'); assert(rooms()===1,'undo');
   studio('redo'); assert(rooms()===2,'redo');
   assert(pick('.rs').scrollWidth<=innerWidth+1,'studiooverflow');
+  studio('pen');
+  const paper=pick('.rs-paper');
+  const dot=(u,v)=>{
+   const box=pick('.rs-paper [data-r="1"] rect').getBoundingClientRect();
+   paper.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:box.left+box.width*u,clientY:box.top+box.height*v,button:0}));
+  };
+  dot(0,.7);dot(.65,.7);dot(.65,1);
+  studio('endwall');
+  assert(pick('[data-zone="1"]')&&pick('[data-cut="1"]'),'pencil');
+  const changeWall=(key,value)=>{
+    const x=pick('.rs-edit [data-field="'+key+'"]');
+    x.value=value;x.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  changeWall('material','W1');
+  changeWall('bearing','1');
+  changeWall('thickness','24');
+  assert(pick('.rs-edit [data-field="thickness"]').value==='24'&&pick('.rs-edit [data-field="bearing"]').value==='1','wallsettings');
+  studio('undo');studio('undo');studio('undo');studio('undo');
+  assert(!pick('[data-cut]'),'wallundo');
   studio('templates');
   assert(document.querySelectorAll('.rs-gallery[open] [data-template]').length===5,'templates');
   pick('.rs [data-template="К3"]').click();studio('mirror');studio('use');
