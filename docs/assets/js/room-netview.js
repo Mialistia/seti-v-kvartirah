@@ -265,5 +265,39 @@
     return {current:target?current:null,target,move,add,reason,band,thr,plan,apply,tried:candidates.length};
   }
 
-  root.RoomNetView = { placement,probe,devices, heat, heatPaths, inspector };
+  // Отдельное сравнение с натурными данными. И4 и базовая карта остаются воспроизводимыми.
+  function survey(s,opts){
+    const band=s.band||"5",M=root.RoomModel,N=root.RoomNetwork,eng=opts.eng;
+    const plan=M.toPlan(s,opts),b=M.limits(s.rooms);
+    const ready=s.connectedOnly?N.audit(s.network).ready:null;
+    const nodes=s.network.filter(d=>(!ready||ready.has(d.id))&&root.Engineering.source(d,band));
+    const at=p=>[(p.x-b.x)/100,(p.y-b.y)/100];
+    const aps=nodes.map(d=>at(N.point(s,d))),radios=nodes.map(d=>root.Engineering.source(d,band));
+    const fields=opts.form?.elements,loss=Number(fields?.L_W1?.value);
+    const q={plan,cls:plan.cls,constr:fields?.constr?.value||"",L_W1:loss>=1&&loss<=40?loss:null};
+    const view=aps.length?eng.preview(q,aps,null,band,radios):null;
+    const rows=[];
+    for(const [index,p] of (s.samples||[]).entries()){
+      if(p.band!==band)continue;
+      const pt=at(p),room=plan.rooms.find(([, ,parts])=>parts.some(([x,y,u,v])=>pt[0]>=x&&pt[0]<=u&&pt[1]>=y&&pt[1]<=v));
+      const paths=room&&view?aps.map((ap,i)=>eng.why(view.g,ap,pt,radios[i].E,band)):[];
+      const predict=k=>Math.max(...paths.map(a=>a.E-a.fspl-k*a.L));
+      rows.push({...p,index,room:room?.[0]||"Вне плана",base:paths.length?predict(1):null,predict});
+    }
+    const valid=rows.filter(r=>r.base!==null);
+    const train=valid.filter(r=>!r.control),check=valid.filter(r=>r.control);
+    const mae=(group,k)=>group.length?group.reduce((sum,r)=>sum+Math.abs(r.predict(k)-r.dbm),0)/group.length:null;
+    const distinct=new Set(train.filter(r=>Math.abs(r.predict(.5)-r.predict(1.5))>.01).map(r=>r.x+","+r.y));
+    let k=null;
+    if(distinct.size>=3){
+      k=1;
+      for(let i=50;i<=150;i++)if(mae(train,i/100)<mae(train,k)-1e-8)k=i/100;
+    }
+    for(const r of valid)if(k!==null)r.corrected=r.predict(k);
+    const overlap=check.some(c=>train.some(t=>t.x===c.x&&t.y===c.y));
+    return {band,rows,k,active:aps.length,mae:mae(valid,1),train:mae(train,1),fit:k===null?null:mae(train,k),
+      check:mae(check,1),test:k===null||overlap?null:mae(check,k),overlap};
+  }
+
+  root.RoomNetView = { survey,placement,probe,devices, heat, heatPaths, inspector };
 })(globalThis);

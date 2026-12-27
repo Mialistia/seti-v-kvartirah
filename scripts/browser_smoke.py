@@ -183,6 +183,16 @@ window.addEventListener("load", async () => {
     studio('route');studio('finish');
   }
   assert(pick('.rs-net-jack')&&pick('.rs-net-pc')&&pick('.eng-panel').textContent.includes('Патч-корд'),'patch');
+  document.body.dataset.stage="survey";
+  studio('measure');studio('measurePoint');dot(.45,.45);
+  const reading=pick('.rs-actions [data-rssi]');
+  reading.value="50";studio('recordReading');
+  assert(pick('.rs-survey [role=alert]').textContent.includes("RSSI"),"badreading");
+  reading.value="-63";studio('recordReading');
+  assert(pick('.rs-paper [data-sample]')&&pick('.rs-survey table').textContent.includes("-63"),"newreading");
+  pick('.rs-survey [data-reading]').click();studio('removeReading');
+  assert(!pick('.rs-paper [data-sample]'),"removedreading");
+  pick('.rs-actions [data-a="dismissActions"]').click();
   studio('recommend');
   assert(pick('.rs-actions[open] .rs-suggestions').textContent.includes('дБм'),'suggestions');
   pick('.rs-actions [data-a="dismissActions"]').click();

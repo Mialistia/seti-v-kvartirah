@@ -160,3 +160,32 @@ test("Монтажный комплект отмечает неполные тр
  assert.ok(k.warnings.some(x=>x.includes("проложите трассу")));
  assert.match(WifiProjects.installationHtml(R),/TV01 · без подключения/);
 });
+
+test("Синтетическая калибровка: известная поправка, раздельный контроль и сохранение",()=>{
+ const s=example(),opts={eng,plans};s.network=s.network.slice(0,1);
+ s.samples=[50,150,240,330].map((y,i)=>({x:460,y,dbm:-60,control:i===3,band:"5"}));
+ const raw=RoomNetView.survey(s,opts);
+ raw.rows.forEach((r,i)=>s.samples[i].dbm=r.predict(1.23));
+ const copy=M.validate(JSON.parse(JSON.stringify(s)));
+ assert.deepEqual(copy.samples,s.samples);
+ const fit=RoomNetView.survey(copy,opts);
+ assert.equal(fit.k,1.23);
+ assert.ok(fit.fit<1e-8&&fit.test<1e-8&&fit.mae>0);
+ copy.samples[3].dbm=-100;
+ const changed=RoomNetView.survey(copy,opts);
+ assert.equal(changed.k,1.23);
+ assert.ok(changed.test>10);
+ copy.band="2,4";
+ assert.equal(RoomNetView.survey(copy,opts).rows.length,0);
+});
+test("Замеры вне плана и без стен не дают ложной калибровки",()=>{
+ const s=example(),opts={eng,plans};
+ s.samples=[50,100,150,990].map(x=>({x,y:200,dbm:-55,control:false,band:"5"}));
+ s.network=s.network.slice(0,1);
+ const result=RoomNetView.survey(s,opts);
+ assert.equal(result.k,null);
+ assert.equal(result.rows[3].base,null);
+ assert.equal(RoomNetView.survey({...s,network:[]},opts).mae,null);
+ assert.throws(()=>M.validate({...s,samples:[{...s.samples[0],dbm:55}]}),/RSSI/);
+ assert.throws(()=>M.validate({...s,samples:Array(121).fill(s.samples[0])}),/120/);
+});

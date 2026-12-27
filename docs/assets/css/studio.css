@@ -291,3 +291,15 @@ dialog.rs {padding:0;margin:0;border:0;position:fixed;inset:0;width:100%;height:
 .rs .rs-suggestions section button{margin-top:7px;background:#066c56;color:white}
 .rs .rs-suggestions section button:hover{background:#054c40}
 .rs .rs-net-dock [data-a=recommend]{min-width:76px}
+
+.rs .rs-actions:has(.rs-survey){width:min(490px,96vw)}
+.rs .rs-survey{font-size:14px;min-width:0;overflow-wrap:anywhere}
+.rs .rs-survey input[type=number]{font-size:16px;width:115px;padding:8px;border:1px solid #95aea7;border-radius:8px}
+.rs .rs-survey p{margin:8px 0}
+.rs .rs-survey table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.rs .rs-survey :is(td,th){border-bottom:1px solid #cee2dc;text-align:right;padding:6px 3px}
+.rs .rs-survey :is(td,th):first-child{text-align:left}
+.rs .rs-survey td button{font-size:13px;white-space:normal;overflow-wrap:anywhere;text-align:left;max-width:100%}
+.rs .rs-survey button[data-a=removeReading],.rs .rs-survey [role=alert]{color:#932716}
+.rs .rs-survey button:is([data-a=recordReading],[data-a=measurePoint]){background:#086a57;color:white}
+.rs .rs-net-dock [data-a=measure]{min-width:68px}

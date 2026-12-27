@@ -318,6 +318,14 @@ function roomData(r,src){
  }
 }
 function settings(s,clean){
+ if(s.samples!==undefined){
+  if(!Array.isArray(s.samples)||s.samples.length>120)throw Error("Допустимо до 120 точек замеров.");
+  clean.samples=s.samples.map(p=>{
+   if(!p||!["2,4","5","6"].includes(p.band)||![p.x,p.y].every(n=>Number.isSafeInteger(n)&&Math.abs(n)<1100000)||
+    !Number.isFinite(p.dbm)||p.dbm< -120||p.dbm> -1||typeof p.control!=="boolean")throw Error("Проверьте диапазон, координаты и RSSI замера.");
+   return {x:p.x,y:p.y,band:p.band,dbm:p.dbm,control:p.control};
+  });
+ }
  if(s.profile)clean.profile=profile(s.profile);
  if(s.overrides){
   const overrides={};
