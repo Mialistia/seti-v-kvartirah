@@ -281,3 +281,13 @@ dialog.rs {padding:0;margin:0;border:0;position:fixed;inset:0;width:100%;height:
 .rs .rs-paper.rs-no-cables :is(.rs-net-cable,.rs-net-bend),.rs .rs-paper.rs-no-devices :is(.rs-net-node,.rs-net-entry){display:none}
 .rs .rs-exact{display:grid;gap:6px;padding:8px;background:#eff8f5;border-radius:10px;margin-bottom:8px}
 @media(max-width:900px){.rs .rs-exact{display:flex;align-items:center;margin:0;flex:none}.rs .rs-exact label{min-width:100px}.rs .rs-exact input{max-width:95px}.rs .rs-exact button{flex:none}.rs .rs-actions label{min-height:42px}}
+
+.rs .rs-actions:has(.rs-suggestions){width:min(440px,96vw)}
+.rs .rs-suggestions{font-size:14px;line-height:1.45}
+.rs .rs-suggestions p{margin:8px 0}
+.rs .rs-suggestions section{display:flow-root;padding:10px 0;border-top:1px solid #cdddde;margin-top:8px}
+.rs .rs-suggestions section>b{display:block;color:#07634e;margin-bottom:6px}
+.rs .rs-suggestions svg{width:36%;height:112px;float:right;margin-left:6px}
+.rs .rs-suggestions section button{margin-top:7px;background:#066c56;color:white}
+.rs .rs-suggestions section button:hover{background:#054c40}
+.rs .rs-net-dock [data-a=recommend]{min-width:76px}

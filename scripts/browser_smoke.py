@@ -183,6 +183,9 @@ window.addEventListener("load", async () => {
     studio('route');studio('finish');
   }
   assert(pick('.rs-net-jack')&&pick('.rs-net-pc')&&pick('.eng-panel').textContent.includes('Патч-корд'),'patch');
+  studio('recommend');
+  assert(pick('.rs-actions[open] .rs-suggestions').textContent.includes('дБм'),'suggestions');
+  pick('.rs-actions [data-a="dismissActions"]').click();
   studio('layers');
   for(const key of ['devices','cables']){
     const input=pick('.rs-actions [data-visible="'+key+'"]');

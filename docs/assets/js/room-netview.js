@@ -196,5 +196,74 @@
     const v=cache?.view.sample?.((p.x-b.x)/100,(p.y-b.y)/100);
     return v?(s.band||"5")+" ГГц · "+v.signal+" дБм · TCP по радио ≈ "+v.tcp+" Мбит/с без ограничений тарифа и проводной сети":"Укажите точку в комнате.";
   }
-  root.RoomNetView = { probe,devices, heat, heatPaths, inspector };
+  // Поиск по конечному набору позиций. Все варианты оцениваются на той же сетке, что карта.
+  function placement(s,opts,id){
+    const M=root.RoomModel,N=root.RoomNetwork,E=root.Engineering,band=s.band||"5";
+    const plan=M.toPlan(s,opts),b=M.limits(s.rooms),fields=opts.form?.elements;
+    const loss=Number(fields?.L_W1?.value);
+    const q={plan,cls:plan.cls,constr:fields?.constr?.value||"",L_W1:loss>=1&&loss<=40?loss:null};
+    const nodes=s.network.filter(d=>E.source(d,band)).map(d=>{
+      const p=N.point(s,d);
+      return {id:d.id,name:d.name,type:d.type,at:[(p.x-b.x)/100,(p.y-b.y)/100],radio:E.source(d,band)};
+    });
+    const target=nodes.find(d=>d.id===id)||nodes.find(d=>d.type==="router")||nodes[0];
+    const addType=s.network.some(d=>d.type==="router")?"ap":"router";
+    const extra=E.source({type:addType},band);
+    if(!target&&!extra)throw Error("Укажите в свойствах модель с поддержкой "+band+" ГГц.");
+    const candidates=[];
+    const rects=plan.rooms.map(([name,,boxes])=>({name,boxes:[...boxes].sort((a,b)=>(b[2]-b[0])*(b[3]-b[1])-(a[2]-a[0])*(a[3]-a[1]))}));
+    for(const [u,v] of [[.5,.5],[.25,.5],[.75,.5],[.5,.25],[.5,.75],[.25,.25],[.75,.75],[.25,.75],[.75,.25]]){
+      for(const {name,boxes} of rects)for(const [x,y,r,t] of (u===.5&&v===.5?boxes:boxes.slice(0,1))){
+        if(candidates.length>=54)break;
+        const at=[Math.round((x+(r-x)*u)*100)/100,Math.round((y+(t-y)*v)*100)/100];
+        if(plan.walls.some(([a,b,c,d,mat])=>{
+          if(mat==="O")return false;
+          const dx=c-a,dy=d-b,h=Math.max(0,Math.min(1,((at[0]-a)*dx+(at[1]-b)*dy)/(dx*dx+dy*dy||1)));
+          return Math.hypot(at[0]-a-h*dx,at[1]-b-h*dy)<.15;
+        }))continue;
+        candidates.push({name,at});
+      }
+    }
+    if(!candidates.length)throw Error("Нет свободных мест. Проверьте размеры помещений.");
+    const view=opts.eng.preview(q,nodes.length?nodes.map(d=>d.at):[candidates[0].at],null,band,nodes.map(d=>d.radio));
+    const {g,thr,field}=view;
+    if(!g.X.length)throw Error("Не удалось построить сетку для оценки.");
+    const fixed=new Float64Array(g.X.length).fill(-Infinity);
+    function combine(left,right){return left.map((v,i)=>Math.max(v,right[i]))}
+    let rest=fixed;
+    for(const d of nodes)if(d!==target)rest=combine(rest,field(d.at,d.radio));
+    const base=target?combine(rest,field(target.at,target.radio)):rest;
+    function score(levels){
+      let weak=0,count=0;
+      for(let i=0;i<levels.length;i++){
+        if(levels[i]<levels[weak])weak=i;
+        if(levels[i]>=thr)count++;
+      }
+      return {K:count*100/levels.length,count,low:levels[weak],room:g.N[weak],pt:[g.X[weak],g.Y[weak]]};
+    }
+    const current=score(base);
+    const better=(a,b)=>a.count>b.count||(a.count===b.count&&a.low>b.low+.05);
+    function best(move){
+      const radio=move?target.radio:extra;
+      if(!radio||(!move&&s.network.length>=64))return null;
+      let winner=current;
+      for(const c of candidates){
+        if(nodes.some(d=>(!move||d!==target)&&Math.hypot(d.at[0]-c.at[0],d.at[1]-c.at[1])<.5))continue;
+        const result=score(combine(move?rest:base,field(c.at,radio)));
+        if(better(result,winner))winner={...result,...c,move,type:move?target.type:addType};
+      }
+      return winner===current?null:winner;
+    }
+    const move=target?best(true):null,add=(!target||current.K<100)?best(false):null;
+    const reason=nodes.map(d=>({...opts.eng.why(g,d.at,current.pt,d.radio.E,band),name:d.name})).sort((a,b)=>b.P-a.P)[0];
+    function apply(choice){
+      if(!choice||(choice!==move&&choice!==add))throw Error("Повторите поиск.");
+      const x=b.x+Math.round(choice.at[0]*100),y=b.y+Math.round(choice.at[1]*100);
+      const network=choice.move?N.move(s,target.id,x,y):N.add(s,choice.type,x,y);
+      return M.validate({...s,network,connectedOnly:false});
+    }
+    return {current:target?current:null,target,move,add,reason,band,thr,plan,apply,tried:candidates.length};
+  }
+
+  root.RoomNetView = { placement,probe,devices, heat, heatPaths, inspector };
 })(globalThis);
