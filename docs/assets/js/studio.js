@@ -85,12 +85,12 @@ L.mount=function(host,opts){
  <label><input type="checkbox" data-layer="sockets" checked> Розетки</label>
  <p>Выберите метку RJ-45 и нажмите «Подключить к сети».</p></details>${btn("defaults","Стены квартиры","pen")}<h3>Добавить комнату</h3>${palette}<hr>${btn("demo","Открыть пример","logo")}</div>
  <div class="rs-net-panel"><h3>Устройства</h3>${["router","switch","ap","jack","pc","tv"].map(k=>btn(k,networkTools[k])).join("")}
- <hr>${btn("recommend","Где поставить Wi-Fi","coverage")+btn("coverage","Покрытие","coverage")}<p>Выберите устройство и нажмите на план. Потяните за значок, чтобы переместить его.</p>
+ <hr>${btn("measure","Замеры","coverage")+btn("recommend","Где поставить Wi-Fi","coverage")+btn("coverage","Покрытие","coverage")}<p>Выберите устройство и нажмите на план. Потяните за значок, чтобы переместить его.</p>
  <p>«Проверка» оставит на карте только узлы с кабелем до ввода, доступными портами и подтверждённым питанием. Без проверки видны все узлы.</p>
  <p>Выберите устройство и нажмите «Проложить кабель». Поставьте точки поворота от источника к устройству.</p></div></aside>
  <div class="rs-work"><img class="rs-trace" hidden alt=""><svg class="rs-paper" aria-label="Планировка"></svg><div class="rs-guide"></div><div class="rs-empty"><b>Первая комната</b><div>${btn("first","Гостиная","new","rs-main")+btn("draw","Нарисовать","draw")}</div>${btn("trace","По изображению","load")+btn("templates","Готовые планировки","templates")}</div><div class="rs-hud">${btn("layers","Слои","", "rs-layer-toggle")}${btn("out","Уменьшить","minus","",true)}<span></span>${btn("in","Увеличить","new","",true)+btn("fit","Вместить план","fit","",true)}</div>
  <div class="rs-dock rs-pen-dock">${btn("angle","90°","")+btn("prev","Назад","undo")+btn("endwall","Готово","","rs-main")+btn("cancelwall","Отмена","close")}</div>
- <div class="rs-dock rs-room-dock">${btn("types","Добавить","new","rs-mobile")+Object.entries(tools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-net-dock">${btn("recommend","Подбор мест","coverage")+btn("verified","Проверка","net")}${Object.entries(networkTools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-route-dock"><b></b>${btn("orth","Прямая","")}${btn("backpoint","Шаг назад","undo")+btn("finish","Готово","","rs-main")+btn("abort","Отмена","close")}</div><div class="rs-msg" role="status"></div></div>
+ <div class="rs-dock rs-room-dock">${btn("types","Добавить","new","rs-mobile")+Object.entries(tools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-net-dock">${btn("measure","Замеры","coverage")+btn("recommend","Подбор мест","coverage")+btn("verified","Проверка","net")}${Object.entries(networkTools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-route-dock"><b></b>${btn("orth","Прямая","")}${btn("backpoint","Шаг назад","undo")+btn("finish","Готово","","rs-main")+btn("abort","Отмена","close")}</div><div class="rs-msg" role="status"></div></div>
  <aside class="rs-edit"></aside></div>
  <dialog class="rs-actions" aria-label="Действия на плане"></dialog>
  <dialog class="rs-gallery" aria-label="Готовые планировки"><div class="rs-ghead"><div><b>Готовые планировки</b><p>Выберите квартиру, затем откройте её для редактирования.</p></div>${btn("dismiss","Закрыть","close","",true)}</div>
@@ -98,8 +98,8 @@ L.mount=function(host,opts){
  document.body.appendChild(d);
  const $=q=>d.querySelector(q),paper=$(".rs-paper"),ins=$(".rs-edit"),msg=$(".rs-msg"),file=$("input[type=file]");
  const gallery=$(".rs-gallery"),popup=$(".rs-actions");
- const layers={objects:"Мебель",sockets:"Розетки в комнатах",dimensions:"Размеры",cables:"Кабели",devices:"Оборудование"};
- const visible={dimensions:true,cables:true,devices:true};
+ const layers={samples:"Замеры",objects:"Мебель",sockets:"Розетки в комнатах",dimensions:"Размеры",cables:"Кабели",devices:"Оборудование"};
+ const visible={samples:true,dimensions:true,cables:true,devices:true};
  const locks={rooms:false,partition:false,object:false,device:false};
  function menu(title,html,e){
   popup.innerHTML='<header><strong>'+title+'</strong>'+btn("dismissActions","Закрыть","close","",true)+'</header>'+html;
@@ -420,6 +420,12 @@ L.mount=function(host,opts){
   g+=`<g data-jack="${d.id}"><circle cx="${X(p.x)}" cy="${Y(p.y)}" r="11" fill="#14618b" stroke="white"/>${label(X(p.x),Y(p.y)+4,"RJ",10,"white")}</g>`;
  }
  if(net)g+=V.devices(q,X,Y,device);
+ if(net&&!routing&&visible.samples)for(const [i,p] of (q.samples||[]).entries()){
+  if(p.band!==(q.band||"5"))continue;
+  const x=X(p.x),y=Y(p.y);
+  g+=`<g data-sample="${i}" style="cursor:pointer"><title>М${i+1} · ${p.dbm} дБм</title><circle cx="${x}" cy="${y}" r="5" stroke="white" fill="#60428e"/>
+   <rect x="${x-19}" y="${y-27}" rx="7" width="38" height="21" fill="${p.control?"#20507a":"#60428e"}"/>${label(x,y-13,"М"+(i+1),11,"white")}</g>`;
+ }
  paper.classList.toggle("rs-no-cables",!visible.cables);
  paper.classList.toggle("rs-no-devices",!visible.devices);
  if(routing){
@@ -512,8 +518,8 @@ L.mount=function(host,opts){
  $(".rs-empty").hidden=!!(s.trace&&!s.trace.hidden)||!!s.rooms.length||mode!=="select";
  const intro=s.trace&&!s.trace.hidden?"Контур · обведите каждую комнату по углам":!s.rooms.length?"Добавьте комнату или нарисуйте контур":!M.connection(s.rooms)?"Сдвиньте комнаты до общей стены":"Тяните за середину комнаты или за стену";
 
- $(".rs-guide").textContent=net?(mode==="select"?(s.network?.length?"Тяните устройство или выберите его для настройки":"Выберите роутер и укажите место на плане"):`${networkTools[mode]} · нажмите внутри комнаты`):({select:intro,shiftTrace:"Передвиньте подложку за любую точку и отпустите",draw:"Потяните от угла до угла на свободном месте",door:"Нажмите на общую стену",entry:"Укажите вход на внешней стене",window:"Нажмите на наружную стену",pan:"Потяните план для перемещения"})[mode];
- if(net&&s.connectedOnly){
+ $(".rs-guide").textContent=net?(mode==="select"?(s.network?.length?"Тяните устройство или выберите его для настройки":"Выберите роутер и укажите место на плане"):`${mode==="measure"?"Место замера":networkTools[mode]} · нажмите внутри комнаты`):({select:intro,shiftTrace:"Передвиньте подложку за любую точку и отпустите",draw:"Потяните от угла до угла на свободном месте",door:"Нажмите на общую стену",entry:"Укажите вход на внешней стене",window:"Нажмите на наружную стену",pan:"Потяните план для перемещения"})[mode];
+ if(net&&s.connectedOnly&&mode!=="measure"){
   const report=N.audit(s.network);
   $(".rs-guide").textContent=`Проверка · ${report.ready.size} из ${s.network.length} готовы · ${report.issues[0]||"портов и питания достаточно по отметкам"}`;
  }
@@ -581,9 +587,55 @@ L.mount=function(host,opts){
     <small>Прогноз по всем размещённым узлам. Применение выключит «Проверку». Для нового узла взята типовая мощность. Проверьте питание, порты и кабели после изменения. ${band==="6"?"На 6 ГГц сначала добавьте совместимую модель вручную.":""}</small>
    </div>${btn("dismissActions","Оставить как есть","")}`);
  }
+ let reading=null;
+ function measureList(){
+  const a=V.survey(s,opts),num=n=>Number.isFinite(n)?f(n):"—";
+  const line=r=>`<tr><td><button type="button" data-reading="${r.index}">М${r.index+1} · ${esc(r.room)}</button>${r.control?" контроль":""}</td>
+    <td>${num(r.dbm)}</td><td>${num(r.base)}</td><td>${num(r.corrected)}</td></tr>`;
+  menu("Замеры Wi-Fi",`<div class="rs-survey">
+   <p>${a.band} ГГц · передатчиков в прогнозе — ${a.active}. Измеряйте в том же диапазоне с неизменной расстановкой.</p>
+   ${btn("measurePoint","Отметить точку на плане","")}
+   ${!a.active?"<p>Для сравнения добавьте передатчик или проверьте фильтр «Проверка».</p>":""}
+   ${a.rows.length?`<p>RSSI, дБм · нажмите метку для правки</p>
+   <table><thead><tr><th>Точка</th><th>Факт</th><th>Модель</th><th>После</th></tr></thead><tbody>${a.rows.map(line).join("")}</tbody></table>
+   <p>Средняя абсолютная ошибка исходного прогноза по доступным точкам — ${num(a.mae)} дБ.</p>
+   ${a.k===null?"<p>Для калибровки нужны три разные точки за преградами без отметки «Контроль».</p>":
+     `<p>Множитель потерь в преградах ×${num(a.k)}. Ошибка на точках подбора ${num(a.train)} → ${num(a.fit)} дБ.</p>
+     ${a.overlap?"<p>Выберите для контроля другие места.</p>":a.test===null?"<p>Для независимой проверки добавьте контрольные точки.</p>":
+     `<p>Ошибка на контроле ${num(a.check)} → ${num(a.test)} дБ. ${a.test<a.check-.005?"На этих точках ошибка снизилась.":"Улучшение не подтверждено."}</p>`}`}`:"<p>Замеров на этом диапазоне пока нет.</p>"}
+   <small>«После» — локальная оценка по вашим точкам. Карта и основной расчёт сохраняют исходные коэффициенты. После изменения сети или стен снимите новые замеры. Точки вне плана исключаются.</small>
+   </div>${btn("dismissActions","Закрыть","")}`);
+ }
+ function editReading(x,y,index=-1){
+  const old=s.samples?.[index];
+  reading={x,y,index};
+  menu("Точка М"+(index<0?(s.samples?.length||0)+1:index+1),`<div class="rs-survey">
+   <p>${s.band||"5"} ГГц · введите медиану трёх измерений в этой точке.</p>
+   <label>RSSI, дБм<input type="number" step="any" min="-120" max="-1" required data-rssi value="${old?.dbm??""}" placeholder="−65"></label>
+   <label><input type="checkbox" data-control ${old?.control?"checked":""}> Контроль · исключить из подбора</label>
+   <p role="alert"></p>${btn("recordReading","Сохранить замер","")}
+   ${old?btn("removeReading","Удалить замер",""):""}</div>${btn("dismissActions","Отмена","")}`);
+  $("[data-rssi]").focus();
+ }
  function act(a){
+ if(a==="recordReading"||a==="removeReading"){
+  const {x,y,index}=reading,band=s.band||"5",input=$("[data-rssi]");
+  const n=M.copy(s),list=n.samples??=[];
+  if(a==="recordReading"){
+   const dbm=input.valueAsNumber,control=$("[data-control]").checked;
+   if(!input.checkValidity()||!Number.isFinite(dbm)){$(".rs-survey [role=alert]").textContent="Укажите RSSI от −120 до −1 дБм.";return}
+   if(index<0&&list.length>=120){$(".rs-survey [role=alert]").textContent="Достигнут предел 120 точек.";return}
+   list[index<0?list.length:index]={x,y,band,dbm,control};
+  }else if(index>=0)list.splice(index,1);
+  popup.close();popup.replaceChildren();commit(n);measureList();return;
+ }
  if(popup.open){popup.close();popup.replaceChildren()}
  if(a==="dismissActions")return;
+ if(a==="measure"||a==="measurePoint"){
+  if(routing)throw Error("Завершите прокладку кабеля.");
+  device="";mode=a==="measurePoint"?"measure":"select";refresh();
+  if(a==="measure")measureList();return;
+ }
  if(a==="recommend"){recommend();return}
  if(a==="acceptMove"||a==="acceptAdd"){
   const next=advice.apply(a==="acceptMove"?advice.move:advice.add);
@@ -704,7 +756,10 @@ L.mount=function(host,opts){
  const raw=JSON.parse(await f.text());if(raw.room_studio!==1)throw Error("Нужен JSON этого редактора. Старые файлы открываются в прежнем.");
  const q=M.validate(raw);loadPlan(q);if(q.network?.length)section(true)}catch(e){tell(e.message)}};
  d.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||drag)return;
- safe(()=>{if(b.dataset.place){
+ safe(()=>{if(b.dataset.reading!==undefined){
+  const i=+b.dataset.reading,r=s.samples[i];popup.close();editReading(r.x,r.y,i);return;
+ }
+ if(b.dataset.place){
   if(pen||routing)throw Error("Завершите рисование.");
   if(!s.rooms.length)throw Error("Сначала добавьте комнату.");
   pick();placing=b.dataset.place;mode="place";
@@ -820,6 +875,13 @@ L.mount=function(host,opts){
    const temp={...s,network:N.update(s,device,{route:routing})},path=N.path(temp,temp.network.find(t=>t.id===device));
    const next=routing.concat(bendPoint(p,path.at(-2)));
    routed(next);routing=next;refresh();return;
+  }
+  const marker=e.target.closest("[data-sample]");
+  if(mode==="measure"||marker&&mode==="select"){
+   let x=Math.round(p.x),y=Math.round(p.y);
+   if(!marker&&!s.rooms.some(r=>x>=r.x&&y>=r.y&&x<=r.x+r.w&&y<=r.y+r.h))throw Error("Укажите место внутри комнаты.");
+   const i=marker?+marker.dataset.sample:(s.samples||[]).findIndex(r=>r.x===x&&r.y===y&&r.band===(s.band||"5"));
+   const old=s.samples?.[i];mode="select";refresh();editReading(old?.x??x,old?.y??y,i);return;
   }
   const node=e.target.closest("[data-device]")?.dataset.device;
   if(node&&s.network.some(t=>t.id===node)){
