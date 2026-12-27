@@ -189,3 +189,18 @@ test("Замеры вне плана и без стен не дают ложно
  assert.throws(()=>M.validate({...s,samples:[{...s.samples[0],dbm:55}]}),/RSSI/);
  assert.throws(()=>M.validate({...s,samples:Array(121).fill(s.samples[0])}),/120/);
 });
+
+test("Примеры раздела «Как проверить числа калькулятора»",()=>{
+ assert.ok(Math.abs(eng.breq({phone:2}).B-76.25)<1e-10);
+ assert.equal(eng.Ldop(1,-67,"5",0,23),23-NetEngine.fspl(1,5500)+67);
+ const ref=eng.Ldop(1,-67,"5",0);
+ assert.equal((ref-eng.Ldop(1,-67,"5")-67).toFixed(2),"-60.59");
+ assert.equal((ref-eng.Ldop(1,-67,"5",1.645)-67).toFixed(2),"-58.76");
+ assert.deepEqual(Object.values(NetEngine.LEVELS).map(v=>[v.kkey,v.K,v.Pz,v.TCP]),[["K90",80,-72,100],["K90",90,-67,300],["K95",95,-65,600]]);
+});
+test("Время подбора мест на демонстрационной квартире",()=>{
+ const s=M.demo();s.network=[];
+ const start=performance.now(),a=RoomNetView.placement(s,{eng,plans});
+ console.log("Подбор мест:",a.tried,"позиций за",(performance.now()-start).toFixed(1),"мс");
+ assert.ok(a.add&&a.tried>0&&a.tried<=54);
+});
