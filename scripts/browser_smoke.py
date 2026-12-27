@@ -26,6 +26,7 @@ window.addEventListener("load", async () => {
   if (innerWidth < 700) document.body.setAttribute('data-md-color-scheme','slate');
   const guide=pick('#nc-quick-guide');
   document.body.dataset.viewport=String(innerWidth);
+  assert(innerWidth===VIEWPORT,'viewport');
   assert(guide?.open&&guide.scrollWidth<=guide.clientWidth+1,'quickguide');
   assert(pick('.qg-demo')&&pick('.qg-tour'),'startchoices');
   pick('.qg-start').click();
@@ -313,9 +314,28 @@ with tempfile.TemporaryDirectory() as work:
     print("Переносимый HTML — учебный расчёт OK")
     for i, (width, fields, expected) in enumerate(cases):
         started = time.perf_counter()
-        script = probe.replace('VALUES', json.dumps(fields)).replace('EXPECTED', expected)
+        script = probe.replace('VALUES', json.dumps(fields)).replace('EXPECTED', expected).replace('VIEWPORT',str(width))
         page = root / ('test-%d.html' % i)
         page.write_text((root/'calculator.html').read_text(encoding='utf-8').replace('</body>',script+'</body>'), encoding='utf-8')
+        if width < 500:
+            # Chrome ограничивает ширину самого окна 500 px. Внутренний viewport проверяется в iframe.
+            relay = """<script>
+            new MutationObserver(()=>parent.postMessage({smoke:document.body.dataset.smoke,
+              stage:document.body.dataset.stage,issue:document.body.dataset.issue,
+              reason:document.body.dataset.reason,viewport:innerWidth},"*"))
+              .observe(document.body,{attributes:true});
+            </script>"""
+            page.write_text(page.read_text(encoding="utf-8").replace("</body>",relay+"</body>"),encoding="utf-8")
+            wrapper = root / ('mobile-%d.html' % i)
+            wrapper.write_text("""<!doctype html><body style="margin:0">
+              <script>window.onmessage=e=>{
+                if(e.source!==document.querySelector("iframe").contentWindow)return;
+                for(const k of ["stage","issue","reason","viewport","smoke"])
+                  if(e.data[k])document.body.dataset[k]=e.data[k];
+              }</script>
+              <iframe style="border:0" width="%d" height="844" src="%s"></iframe>
+              </body>""" % (width,page.name),encoding="utf-8")
+            page = wrapper
         result = subprocess.run([browser, '--headless', '--disable-gpu', '--disable-background-networking',
                                  '--window-size=%d,900' % width, '--virtual-time-budget=5000', '--dump-dom', page.as_uri()],
                                 capture_output=True, timeout=45)
