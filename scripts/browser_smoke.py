@@ -125,9 +125,18 @@ window.addEventListener("load", async () => {
    const box=pick('.rs-paper [data-r="1"] rect').getBoundingClientRect();
    paper.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:box.left+box.width*u,clientY:box.top+box.height*v,button:0}));
   };
-  dot(0,.7);dot(.65,.7);dot(.65,1);
+  dot(0,.7);
+  const lengthField=pick('.rs [data-length]');
+  lengthField.value='120';studio('exact');
+  dot(.27,1);
   studio('endwall');
   assert(pick('[data-zone="1"]')&&pick('[data-cut="1"]'),'pencil');
+  const beforeShift=+pick('[data-cut="1"]').getAttribute('x1');
+  studio('shift');
+  assert(+pick('[data-cut="1"]').getAttribute('x1')>beforeShift&&pick('[data-cut="1"]').getAttribute('x1')===pick('[data-cut="0"]').getAttribute('x2'),'corner');
+  pick('[data-cut="1"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+  assert(pick('.rs-actions[open] [data-a="del"]'),'wallmenu');
+  pick('.rs-actions [data-a="dismissActions"]').click();
   const changeWall=(key,value)=>{
     const x=pick('.rs-edit [data-field="'+key+'"]');
     x.value=value;x.dispatchEvent(new Event('change',{bubbles:true}));
@@ -137,7 +146,7 @@ window.addEventListener("load", async () => {
   changeWall('thickness','24');
   assert(pick('.rs-edit [data-field="thickness"]').value==='24'&&pick('.rs-edit [data-field="bearing"]').value==='1','wallsettings');
   studio('undo');studio('undo');studio('undo');studio('undo');
-  assert(!pick('[data-cut]'),'wallundo');
+  studio('undo');assert(!pick('[data-cut]'),'wallundo');
   studio('templates');
   assert(document.querySelectorAll('.rs-gallery[open] [data-template]').length===5,'templates');
   pick('.rs [data-template="К3"]').click();studio('mirror');studio('use');
@@ -174,6 +183,12 @@ window.addEventListener("load", async () => {
     studio('route');studio('finish');
   }
   assert(pick('.rs-net-jack')&&pick('.rs-net-pc')&&pick('.eng-panel').textContent.includes('Патч-корд'),'patch');
+  studio('layers');
+  for(const key of ['devices','cables']){
+    const input=pick('.rs-actions [data-visible="'+key+'"]');
+    input.click();assert(paper.classList.contains('rs-no-'+key),'hide'+key);input.click();
+  }
+  pick('.rs-actions [data-a="dismissActions"]').click();
   studio('verified');studio('verified');
   studio('coverage');assert(pick('.rs-net-heat path'),'heat');
   assert(pick('.rs').scrollWidth<=innerWidth+1,'netoverflow');
