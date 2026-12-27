@@ -157,6 +157,7 @@
         walls: pl.walls.map(([a, b, c, d, t]) => [a * k, b * k, c * k, d * k, t]),
         pos: { entry: sc(pl.pos.entry), center: sc(pl.pos.center), sat: pl.pos.sat.map(sc) } };
       g.WT = wallTable(g.constr, L_W1);
+      if(pl.studio&&Array.isArray(pl.depths))g.depths=pl.depths;
       const X = [], Y = [], Zt = [], N = [];
       for (const [name, t, rs] of g.rooms) {
         for (const [x0, y0, x1, y1] of rs) {
@@ -173,16 +174,23 @@
       g.cache = new Map();
       return g;
     }
+    function factor(g,i,dx,dy){
+      const cm=g.depths?.[i];
+      if(!Number.isFinite(cm)||cm<1||cm>100)return 1;
+      const [x,y,u,v,t]=g.walls[i],base=["W1","W1k","W7b"].includes(t)?20:10;
+      const cos=Math.abs((u-x)*dy-(v-y)*dx)/(Math.hypot(u-x,v-y)*Math.hypot(dx,dy)||1);
+      return Math.max(.5,Math.min(2,cm/base/Math.max(.5,cos)));
+    }
     function wallLoss(g, ap, X, Y, band) {
       const n = X.length, L = new Float64Array(n), bi = BI[band], ax = ap[0], ay = ap[1];
-      for (const [x1, y1, x2, y2, t] of g.walls) {
+      for (const [wi,[x1, y1, x2, y2, t]] of g.walls.entries()) {
         if (t === "O") continue;
         const val = g.WT[t][bi], s3 = Math.sign((x2 - x1) * (ay - y1) - (y2 - y1) * (ax - x1));
         for (let i = 0; i < n; i++) {
           const vx = X[i], vy = Y[i];
           const s1 = Math.sign((vx - ax) * (y1 - ay) - (vy - ay) * (x1 - ax));
           const s2 = Math.sign((vx - ax) * (y2 - ay) - (vy - ay) * (x2 - ax));
-          if (s1 !== s2 && s3 !== Math.sign((x2 - x1) * (vy - y1) - (y2 - y1) * (vx - x1))) L[i] += val;
+          if (s1 !== s2 && s3 !== Math.sign((x2 - x1) * (vy - y1) - (y2 - y1) * (vx - x1))) L[i] += val*(g.depths?factor(g,wi,vx-ax,vy-ay):1);
         }
       }
       return L;
@@ -492,10 +500,10 @@
       return { step: STEP, pts };
     }
     // ---------------------------------------------------------------- предпросмотр в планировщике квартиры (layout-network.js); в расчёт И4 не входит
-    function preview(q, aps, E) {   // q: plan (layout.js), cls, constr, L_W1; aps — места узлов; карта RSSI 5 ГГц (медиана), как coverage
-      const g = geometry(q.cls || q.plan.cls, null, q.constr, q.L_W1, q.plan), e = isNone(E) ? EIRP_DEF["5"] : +E;
+    function preview(q, aps, E, band="5", radios=null) {   // q: plan (layout.js), cls, constr, L_W1; aps — места узлов; карта RSSI 5 ГГц (медиана), как coverage
+      const g = geometry(q.cls || q.plan.cls, null, q.constr, q.L_W1, q.plan), e = isNone(E) ? EIRP_DEF[band] : +E;
       if (!aps.length) throw new Error("нет узлов");
-      const Ps = aps.map((a) => rssi(g, a, "5", e)), n = g.X.length, P = new Float64Array(n), pts = [], rooms = [];
+      const Ps = aps.map((a,i) => rssi(g, a, band, Math.min(EIRP_MAX[band],radios?.[i]?.E??e))), n = g.X.length, P = new Float64Array(n), pts = [], rooms = [];
       let c = 0, cl = 0;
       for (let j = 0; j < n; j++) {
         let v = Ps[0][j];
@@ -504,15 +512,22 @@
         if (v >= P_THR) { c++; if (g.liv[j]) cl++; }
       }
       for (const nm of g.lrooms) { let w = g.roomIdx[nm][0]; for (const j of g.roomIdx[nm]) if (P[j] < P[w]) w = j; rooms.push({ room: nm, P: pyRound(P[w], 1), x: g.X[w], y: g.Y[w] }); }
-      return { g, E: e, thr: P_THR, step: STEP, pts, K: n ? c / n * 100 : 0, Kliv: g.livIdx.length ? cl / g.livIdx.length * 100 : 0, rooms };
+      function sample(x,y){
+        let j=0;
+        for(let i=1;i<n;i++)if((g.X[i]-x)**2+(g.Y[i]-y)**2<(g.X[j]-x)**2+(g.Y[j]-y)**2)j=i;
+        if(Math.hypot(g.X[j]-x,g.Y[j]-y)>STEP)return null;
+        const k=Ps.findIndex(p=>p[j]===P[j]),nd=nodeParams(radios?.[k]||{std:6},2,band);
+        return {signal:pts[j][2],tcp:Math.round(ETA*rphy1(P[j],rateTable(nd.phy,nd.nss_c,nd.w)))};
+      }
+      return { sample,g, E: e, thr: P_THR, step: STEP, pts, K: n ? c / n * 100 : 0, Kliv: g.livIdx.length ? cl / g.livIdx.length * 100 : 0, rooms };
     }
     function why(g, ap, pt, E) {   // разбор уровня в точке pt от узла ap: расстояние, потери на расстоянии (4.2), стены на пути — как в wallLoss
       const e = isNone(E) ? EIRP_DEF["5"] : +E, d = Math.hypot(pt[0] - ap[0], pt[1] - ap[1]), fs = fspl(d, BANDS["5"]), walls = [];
-      for (const [x1, y1, x2, y2, t] of g.walls) {
+      for (const [wi,[x1, y1, x2, y2, t]] of g.walls.entries()) {
         if (t === "O") continue;
         const s3 = Math.sign((x2 - x1) * (ap[1] - y1) - (y2 - y1) * (ap[0] - x1));
         const s1 = Math.sign((pt[0] - ap[0]) * (y1 - ap[1]) - (pt[1] - ap[1]) * (x1 - ap[0])), s2 = Math.sign((pt[0] - ap[0]) * (y2 - ap[1]) - (pt[1] - ap[1]) * (x2 - ap[0]));
-        if (s1 !== s2 && s3 !== Math.sign((x2 - x1) * (pt[1] - y1) - (y2 - y1) * (pt[0] - x1))) walls.push({ t, L: g.WT[t][BI["5"]], w: [x1, y1, x2, y2] });
+        if (s1 !== s2 && s3 !== Math.sign((x2 - x1) * (pt[1] - y1) - (y2 - y1) * (pt[0] - x1))) walls.push({ t, L: g.WT[t][BI["5"]]*factor(g,wi,pt[0]-ap[0],pt[1]-ap[1]), w: [x1, y1, x2, y2] });
       }
       const L = walls.reduce((s, w) => s + w.L, 0);
       return { ap, pt, d, E: e, fspl: fs, walls, L, P: e - fs - L, thr: P_THR };
@@ -737,11 +752,13 @@
       R.geom.windows=(sourcePlan?.windows||[]).map(pair=>pair.map(scaledPoint));
       if (own?.studio && own.manualNetwork) {
         const ready=own.connectedOnly?root.RoomNetwork.audit(own.network).ready:null;
-        const aps = own.network.filter(d => (!ready||ready.has(d.id))&&(d.type === "router" || d.type === "ap")).map(d => d.pos);
+        const band=own.draft?.band||"5";
+        const nodes=own.network.filter(d=>(!ready||ready.has(d.id))&&(root.Engineering?root.Engineering.source(d,band):d.type!=="switch"));
+        const aps=nodes.map(d=>d.pos);
         if (aps.length) {
-          const v = preview(q, aps);
+          const v = preview(q, aps,null,band,nodes.map(d=>root.Engineering?.source(d,band)));
           R.manualMap = {step:v.step,pts:v.pts};
-          R.manualRadio = { K: v.K, Kliv: v.Kliv, thr: v.thr };
+          R.manualRadio = { rooms:v.rooms, K: v.K, Kliv: v.Kliv, thr: v.thr };
         }
       }
       return R;

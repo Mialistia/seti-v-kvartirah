@@ -358,6 +358,8 @@ function validate(s){
  const materials={};
  for(const [k,v] of Object.entries(s.materials||{}))if(/^\d+-\d+$/.test(k)&&["W1","W2","W3","W6","W7a","W7b","O"].includes(v))materials[k]=v;
  const clean={rooms,openings,materials,network:[]};settings(s,clean);if(s.connectedOnly===true)clean.connectedOnly=true;
+ if(s.rates&&root.Engineering)clean.rates=root.Engineering.rates(s.rates);
+ if(["2,4","5","6"].includes(s.band))clean.band=s.band;
  if(typeof s.template==="string"&&/^К[1-5]$/.test(s.template)){
   clean.template=s.template;clean.mirror=s.mirror===true;
  }
@@ -398,26 +400,29 @@ function toPlan(state,opts){
  const plan={v:1,draft:clean,roomCount,outline:segments.filter(z=>!z.n).map(z=>ln(z,z.a,z.b)),studio:true,title:"Моя квартира",cls,base:null,W:b.w/100,H:b.h/100,area,auto:true,
    rooms:actual.map(z=>[z.name,types[z.type][1],z.parts.map(([x,y,u,v])=>[...P(z.r.x+x,z.r.y+y),...P(z.r.x+u,z.r.y+v)])]),
    door:[point(ent,ent.start),point(ent,ent.end)],windows:holes.filter(h=>h.opening.type==="window").map(h=>[point(h,h.start),point(h,h.end)]),walls:[]};
+ plan.depths=[];
+ const wall=(segment,cm)=>{plan.walls.push(segment);plan.depths.push(cm)};
  for(const r of rooms)for(const l of r.lines||[]){
+  const depth=(l.style||clean.profile||standard).cm;
   const [x,y,u,v]=l.p,mat=(l.style||clean.profile||standard).mat;
   const at=(a,b)=>P(r.x+a,r.y+b);
-  if(!l.door)plan.walls.push([...at(x,y),...at(u,v),mat]);
+  if(!l.door)wall([...at(x,y),...at(u,v),mat],depth);
   else{
    const [a,b,c,d]=doorPoints(l);
-   plan.walls.push([...at(x,y),...at(a,b),mat],[...at(a,b),...at(c,d),"W4"],[...at(c,d),...at(u,v),mat]);
+   wall([...at(x,y),...at(a,b),mat],depth);wall([...at(a,b),...at(c,d),"W4"],null);wall([...at(c,d),...at(u,v),mat],depth);
   }
  }
  for(const w of segments.filter(z=>z.n)){
   const gaps=holes.filter(h=>h.key===w.key);
-  for(const h of gaps)plan.walls.push([...ln(w,h.start,h.end),h.opening.type==="passage"?"O":"W4"]);
+  for(const h of gaps)wall([...ln(w,h.start,h.end),h.opening.type==="passage"?"O":"W4"],null);
   for(const part of pieces(clean,w)){
    let pos=part.a;
    const mat=materials[w.key]==="O"?"O":part.style.mat;
    for(const h of gaps.filter(h=>h.start<part.b&&h.end>part.a).sort((a,b)=>a.start-b.start)){
-    if(pos<h.start)plan.walls.push([...ln(w,pos,h.start),mat]);
+    if(pos<h.start)wall([...ln(w,pos,h.start),mat],part.style.cm);
     pos=h.end;
    }
-   if(pos<part.b)plan.walls.push([...ln(w,pos,part.b),mat]);
+   if(pos<part.b)wall([...ln(w,pos,part.b),mat],part.style.cm);
   }
  }
  const L=root.NetLayout;

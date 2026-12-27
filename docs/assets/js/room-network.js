@@ -57,6 +57,7 @@
         throw Error("Устройство должно находиться внутри своей комнаты.");
       }
       const item = { id, type, name: name.trim(), ports, poe, uplink };
+      Object.assign(item,root.Engineering?.clean(device));
       if(device.powered===true)item.powered=true;
       const clean = { ...item, roomId, x, y };
       if (Object.hasOwn(device, "route")) {
@@ -64,7 +65,7 @@
         if (route !== undefined) clean.route = route;
       }
       network.push(clean);
-      classic.push({ ...item, pos: [(r.x + x - b.x) / 100, (r.y + y - b.y) / 100] });
+      classic.push({ ...item, ...(item.model?{roomId}:{}), pos: [(r.x + x - b.x) / 100, (r.y + y - b.y) / 100] });
     }
     if (classic.length) root.NetLayout.validateNetwork({ W: b.w / 100, H: b.h / 100, network: classic });
     return { network, classic, b };
@@ -156,7 +157,7 @@
       throw Error("Неверные свойства сетевого устройства.");
     }
     const previousUplink = d.uplink;
-    for (const key of ["type", "name", "ports", "poe", "uplink", "powered"]) {
+    for (const key of ["type", "name", "ports", "poe", "uplink", "powered","model","cost","radio","feed"]) {
       if (Object.hasOwn(patch, key)) d[key] = patch[key];
     }
     if (d.uplink !== previousUplink && Array.isArray(d.route)) d.route = null;
@@ -226,13 +227,15 @@
   }
 
   function audit(network){
+    const power=root.Engineering?.poeIssues(network)||new Map();
     const by=byId(network),problems=new Map(),ready=new Set();
     for(const node of network){
       let d=node;
       const seen=new Set();
       while(d){
         let reason="";
-        if(seen.has(d.id))reason="цикл";
+        if(power.has(d.id))reason=power.get(d.id);
+        else if(seen.has(d.id))reason="цикл";
         else if(!d.uplink)reason="нет подключения";
         else if(1+network.filter(x=>x.uplink===d.id).length>d.ports)reason="не хватает портов";
         else if(!Array.isArray(d.route))reason="нет трассы кабеля";
