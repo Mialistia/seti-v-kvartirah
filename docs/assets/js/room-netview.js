@@ -50,7 +50,7 @@
 
   function device(d, p, X, Y, active) {
     return `<g class="rs-net-node rs-net-${d.type}${active ? " rs-net-active" : ""}" data-device="${esc(d.id)}" transform="translate(${X(p.x)} ${Y(p.y)})" pointer-events="none">
-      <title>${esc(types[d.type][0])} · ${esc(name(d))}</title>
+      <title>${esc(root.Engineering?.models.get(d.model)?.name||types[d.type][0])} · ${esc(name(d))}</title>
       ${active ? '<rect class="rs-net-ring" x="-18" y="-18" width="36" height="36" rx="12"/>' : ""}
       <rect class="rs-net-body" x="-14" y="-14" width="28" height="28" rx="9"/>
       <g transform="translate(-10 -10) scale(.833333)">${glyph(d.type)}</g>
@@ -113,30 +113,33 @@
     const eng = opts?.eng, plans = opts?.plans, fields = opts?.form?.elements;
     if (!eng?.preview) throw Error("Карта покрытия недоступна.");
     const ready=s.connectedOnly?root.RoomNetwork.audit(s.network).ready:null;
-    const points = (s.network || []).filter(d => (!ready||ready.has(d.id))&&(d.type === "router" || d.type === "ap"))
+    const band=s.band||"5";
+    const nodes=(s.network||[]).filter(d=>(!ready||ready.has(d.id))&&(root.Engineering?root.Engineering.source(d,band):d.type!=="switch"));
+    const radios=nodes.map(d=>root.Engineering?.source(d,band));
+    const points=nodes
       .map(d => root.RoomNetwork.point(s, d)).filter(Boolean);
-    if (!points.length) throw Error(ready?"Нет проверенных узлов. Проверьте трассы, порты и питание.":"Для карты покрытия добавьте роутер или точку доступа.");
+    if (!points.length) throw Error(ready?"Нет проверенных узлов. Проверьте трассы, порты и питание.":"Добавьте роутер или точку с поддержкой выбранного диапазона.");
 
     const bounds = root.RoomModel.limits(s.rooms);
     const aps = points.map(p => [(p.x - bounds.x) / 100, (p.y - bounds.y) / 100]);
     const constr = fields?.constr?.value || "", loss = Number(fields?.L_W1?.value);
     const L_W1 = loss >= 1 && loss <= 40 ? loss : null;
-    const key = JSON.stringify([s.rooms, s.openings, s.materials, s.profile, s.overrides, aps, constr, L_W1]);
+    const key = JSON.stringify([s.rooms, s.openings, s.materials, s.profile, s.overrides, band,radios,aps, constr, L_W1]);
     if (!cache || cache.key !== key || cache.eng !== eng || cache.plans !== plans) {
       const plan = root.RoomModel.toPlan(s, opts);
-      const view = eng.preview({ plan, cls: plan.cls, constr, L_W1 }, aps);
+      const view = eng.preview({ plan, cls: plan.cls, constr, L_W1 }, aps,null,band,radios);
       if (!view?.pts?.length || !(view.step > 0)) throw Error("Для этого плана не удалось построить карту покрытия.");
       const paths = heatPaths(plan, view);
       if (!paths) throw Error("Для этого плана не удалось построить карту покрытия.");
-      cache = { key, eng, plans, paths };
+      cache = { key, eng, plans, paths,view };
     }
     return `<g class="rs-net-heat" pointer-events="none" opacity=".61" shape-rendering="crispEdges" transform="translate(${X(bounds.x)} ${Y(bounds.y)}) scale(${k})">${cache.paths}</g>`;
   }
 
-  function legend() {
+  function legend(s) {
     const bars = signalScale().slice().reverse().map(([, color, label]) =>
       `<span style="background:${color}" title="${esc(label)} дБм"></span>`).join("");
-    return `<div class="rs-net-legend"><strong>Сигнал 5 ГГц, дБм</strong><div class="rs-net-scale">${bars}</div><div class="rs-net-ticks"><span>&lt; −80</span><span>−67</span><span>≥ −40</span></div></div>`;
+    return `<div class="rs-net-legend"><strong>Сигнал ${s.band||"5"} ГГц, дБм</strong><div class="rs-net-scale">${bars}</div><div class="rs-net-ticks"><span>&lt; −80</span><span>−67</span><span>≥ −40</span></div></div>`;
   }
 
   function warningList(s) {
@@ -169,21 +172,26 @@
     if (d) {
       const room = s.rooms.find(r => r.id === d.roomId);
       return `<h3 class="rs-net-heading">${icon(d.type)}<span>${types[d.type][0]}${room ? `<small>${esc(room.name)}</small>` : ""}</span><button type="button" class="rs-net-clear" data-a="none" title="Снять выделение" aria-label="Снять выделение">×</button></h3>
-        ${routePanel(s, d)}
+        ${routePanel(s, d)}${root.Engineering?.panel(s,d)||""}
         <label>Питание<select data-net-field="powered"><option value="0">Не проверено</option><option value="1" ${d.powered?"selected":""}>Подтверждено</option></select></label>
         <label>Название<input data-net-field="name" maxlength="40" value="${esc(name(d))}"></label>
         <label>Подключение (uplink)<select data-net-field="uplink">${uplinkOptions(list, d)}</select></label>
-        <div class="rs-row rs-net-numbers"><label>Порты<input data-net-field="ports" type="number" min="1" max="64" step="1" value="${esc(d.ports)}"></label>
-        <label>PoE, Вт<input data-net-field="poe" type="number" min="0" max="1000" step="any" value="${esc(d.poe)}"></label></div>
-        <button type="button" class="rs-red rs-net-remove" data-a="del">Удалить устройство</button>${coverage ? legend() : ""}${warnings}`;
+        <div class="rs-row rs-net-numbers"><label>Порты<input data-net-field="ports" ${d.model&&root.Engineering?.models.get(d.model)?.type!=="Mesh-система"?"readonly":""} type="number" min="1" max="64" step="1" value="${esc(d.ports)}"></label>
+        <label>PoE, Вт<input data-net-field="poe" ${d.model?"readonly":""} type="number" min="0" max="1000" step="any" value="${esc(d.poe)}"></label></div>
+        <button type="button" class="rs-red rs-net-remove" data-a="del">Удалить устройство</button>${coverage ? legend(s) : ""}${warnings}`;
     }
-    const rows = list.map(item => `<button type="button" data-device-pick="${esc(item.id)}">${icon(item.type)}<span>${esc(name(item))}<small>${types[item.type][0]}</small></span></button>`).join("");
+    const rows = list.map(item => `<button type="button" data-device-pick="${esc(item.id)}">${icon(item.type)}<span>${esc(name(item))}<small>${esc(root.Engineering?.models.get(item.model)?.name||types[item.type][0])}</small></span></button>`).join("");
     const length = list.reduce((sum, item) => sum + (root.RoomNetwork.lengthM(s, item) ?? 0), 0);
     return `<h3 class="rs-net-heading">Устройства${list.length ? `<small>${list.length}</small>` : ""}</h3>
-      ${list.length ? `<div class="rs-net-total">Кабели · <strong>${formatLength.format(length)} м</strong></div>` : ""}
+      ${root.Engineering?.panel(s,null)||""}${list.length ? `<div class="rs-net-total">Кабели · <strong>${formatLength.format(length)} м</strong></div>` : ""}
       ${list.length ? `<div class="rs-net-list">${rows}</div>` : '<div class="rs-net-tip">Выберите тип устройства и нажмите на план.</div>'}
-      ${coverage ? legend() : ""}${warnings}`;
+      ${coverage ? legend(s) : ""}${warnings}`;
   }
 
-  root.RoomNetView = { devices, heat, heatPaths, inspector };
+  function probe(s,p){
+    const b=root.RoomModel.limits(s.rooms);
+    const v=cache?.view.sample?.((p.x-b.x)/100,(p.y-b.y)/100);
+    return v?(s.band||"5")+" ГГц · "+v.signal+" дБм · TCP по радио ≈ "+v.tcp+" Мбит/с без ограничений тарифа и проводной сети":"Укажите точку в комнате.";
+  }
+  root.RoomNetView = { probe,devices, heat, heatPaths, inspector };
 })(globalThis);

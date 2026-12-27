@@ -206,3 +206,20 @@ dialog.rs {padding:0;margin:0;border:0;position:fixed;inset:0;width:100%;height:
 .rs .rs-net-dock [data-a=verified][aria-pressed=true],.rs .rs-route-dock [data-a=orth][aria-pressed=true]{background:#087461;color:#fff}
 .rs.rs-network .rs-edit [data-net-field=powered]{font-weight:600}
 @media(max-width:740px){.rs .rs-net-dock button{min-width:54px}.rs .rs-route-dock button{white-space:nowrap;min-width:max-content!important}}
+
+.rs .eng-panel{display:grid;gap:7px;min-width:0;grid-template-columns:minmax(0,1fr);margin:10px 0}
+.rs .eng-panel details{border:1px solid #96bfaf;border-radius:10px;padding:8px;min-width:0}
+.rs .eng-panel summary{cursor:pointer;color:inherit;font-weight:650;line-height:1.55}
+.rs .eng-panel input,.rs .eng-panel select{width:100%;min-width:0;max-width:100%}
+.rs .eng-panel input:read-only{opacity:.75}
+.rs .eng-panel small{font-size:12px;overflow-wrap:anywhere}
+
+@media(max-width:740px){
+ .rs.rs-network .rs-edit.rs-on .eng-panel{display:flex;align-items:center;width:auto;margin:0}
+ .rs.rs-network .eng-panel>*{flex:none;max-width:205px}
+ .rs.rs-network .eng-panel label{white-space:normal;font-size:12px}
+ .rs.rs-network .eng-panel details{max-height:70px;overflow:auto;width:206px}
+ .rs.rs-network .eng-panel details[open]{background:var(--nw-sheet,#fff)}
+ .rs.rs-network .eng-panel details p{display:block;white-space:normal}
+ .rs.rs-network .rs-edit>small{width:160px;font-size:11px}
+}

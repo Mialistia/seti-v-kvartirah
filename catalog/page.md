@@ -1,6 +1,6 @@
 # Оборудование К Телеком
 
-[Добавить свою модель в калькулятор](calculator.md#models) · [Примеры файлов JSON и XML](router-format.md)
+[Все модели и фильтры](#all-models) · [Добавить свою модель в калькулятор](calculator.md#models) · [Примеры файлов JSON и XML](router-format.md)
 
 Модели, которые ООО «К ТЕЛЕКОМ» поставляет абонентам. Методика и калькулятор подбирают оборудование в первую очередь из этого списка; если ни одна модель не обеспечивает нужное покрытие и скорость, предлагается альтернатива с рынка.
 
@@ -63,3 +63,17 @@ _Радиотехнические параметры моделей (мощно�
 
 ---
 *Данные по состоянию на {{DATE}}*
+
+## Все модели для расчёта {#all-models}
+
+<div id="all-equipment">
+<label>Поиск <input type="search" placeholder="Название модели"></label>
+<label>Диапазон <select><option value="">Любой</option><option>2,4</option><option>5</option><option>6</option></select></label>
+<label>До, ₽ <input type="number" min="0" placeholder="Без ограничения"></label>
+<span role="status"></span>
+</div>
+
+{{ALL_MODELS}}
+
+[Коммутаторы, точки доступа и инжектор для ручной схемы](practice.md#hardware)
+

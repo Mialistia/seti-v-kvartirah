@@ -241,3 +241,15 @@ body .gl-tip a {color:#b4f4df}
  .wifi-report .nc-planbox svg{max-width:100%!important;max-height:135mm!important;min-width:0!important}
  .wifi-report .nc-planbox{overflow:visible!important}
 }
+
+.eng-maps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.eng-maps figure{margin:0!important;padding:8px;border:1px solid var(--nw-line);border-radius:12px;break-inside:avoid}
+.eng-maps figcaption{text-align:center;font-weight:600}
+.netcalc .eng-maps svg.nc-plan{width:100%!important;min-width:0!important;max-height:42vh}
+@media screen and (max-width:620px){.eng-maps{grid-template-columns:1fr}}
+@media print{[data-estimate]{display:none!important}.eng-maps{break-inside:avoid}}
+
+#all-equipment{display:flex;align-items:end;flex-wrap:wrap;gap:12px;padding:14px;background:var(--nw-tint);border-radius:14px}
+#all-equipment label{display:grid;gap:4px;font-size:15px;max-width:100%}
+#all-equipment :is(input,select){border:1px solid var(--nw-line);background:var(--nw-sheet);color:inherit;border-radius:8px;min-height:40px;padding:6px;max-width:100%}
+.md-typeset table tr[hidden]{display:none!important}

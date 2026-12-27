@@ -30,6 +30,7 @@ extra_css:
   - assets/css/site.css
   - assets/css/navigation.css
 extra_javascript:
+  - assets/js/filter-equipment.js
   - assets/js/tables.js
 nav:
   - "Главная": index.md

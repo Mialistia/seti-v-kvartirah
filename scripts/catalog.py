@@ -175,7 +175,11 @@ def render(rows, template):
             if d['group'] == n:
                 table.append('| ' + ' | '.join(map(cell, display_row(d))) + ' |')
         page = page.replace(marker, '\n'.join(table) if len(table) > 2 else 'Пока нет моделей.')
-    return catalog, page
+    table = ['| Название | Источник | Wi-Fi | ГГц | WAN, Мбит/с | Цена, ₽ | Дата |', '|' + ' --- |' * 7]
+    for d in rows:
+        values = [d['name'], d['src'], d['wifi'], ' + '.join(d['bands']), d['wan'], d['price'], display_date(d['date'])]
+        table.append('| ' + ' | '.join(map(cell, values)) + ' |')
+    return catalog, page.replace('{{ALL_MODELS}}', '\n'.join(table))
 
 
 def generate():

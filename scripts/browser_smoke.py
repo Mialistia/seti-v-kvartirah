@@ -39,7 +39,7 @@ window.addEventListener("load", () => {
   pick('#flow-demo').click();
   assert(pick('.flow-result') && pick('.flow-card') && !pick('#nc-json').hidden,'example');
   pick('[data-slot="0"]').click();pick('[data-slot="1"]').click();
-  assert(pick('.pj-compare table'),'compared');
+  assert(pick('.pj-compare table')&&document.querySelectorAll('.eng-maps svg').length===2,'compared');
   const nativePrint=window.print;
   let printed=false;
   window.print=()=>{printed=!!pick('.wifi-report svg')&&!!pick('.wifi-report table');window.dispatchEvent(new Event('afterprint'))};
@@ -100,6 +100,14 @@ window.addEventListener("load", () => {
   }
   assert(document.querySelectorAll('.rs-paper [data-device]').length===3,'network');
   assert(!pick('.rs-net-cable'),'notrouted');
+  const configure=(selector,v)=>{
+    const el=pick('.rs '+selector);el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  configure('[data-net-field=model]','610');
+  assert(pick('.rs [data-net-field=cost]').value==='11690','modelprice');
+  configure('[data-net-field=feed]','inject');
+  configure('[data-rate=reserve]','15');
+  assert(pick('.rs [data-rate=reserve]').value==='15','setting');
   studio('route');studio('orth');
   const bendTarget=pick('.rs-paper [data-r="2"] rect');
   const bounds=bendTarget.getBoundingClientRect();
@@ -109,6 +117,8 @@ window.addEventListener("load", () => {
   studio('verified');studio('verified');
   studio('coverage');assert(pick('.rs-net-heat path'),'heat');
   assert(pick('.rs').scrollWidth<=innerWidth+1,'netoverflow');
+  configure('[data-band]','2,4');
+  assert(pick('.rs-net-heat path')&&pick('.rs [data-band]').value==='2,4','band');
   studio('rooms');assert(!pick('.rs-net-heat'),'roomsagain');
   studio('close');
   pick('#nc-lay details').open=true;

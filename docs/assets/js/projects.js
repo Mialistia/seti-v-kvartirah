@@ -15,13 +15,14 @@ function metrics({R,s},title){
  const manual=s?.m==="manual",x=s?.x,plan=R.input.plan;
  const result={Проект:title,"Площадь":fmt(R.sh2.area," м²"),"Тариф":fmt(R.input.tariff," Мбит/с"),"Клиенты":String(R.sh3.N)};
  if(manual){
+  const q=root.Engineering.quote(plan.network,plan.draft?.rates);
   const links=plan.network.filter(d=>d.uplink),measured=links.filter(d=>Number.isFinite(d.cableM));
-  return {...result,Вариант:plan.connectedOnly?"Проверенная схема":"Размещение",Оборудование:plan.network.map(n=>n.name).join(", "),
-   "Покрытие 5 ГГц":fmt(R.manualRadio?.K," %"),"В худшей зоне":"—",Кабель:measured.length?fmt(measured.reduce((a,d)=>a+d.cableM,0)," м")+" ("+measured.length+"/"+links.length+")":"Нет трасс",
-   "Начальные затраты":"Нет цен","За 5 лет":"—"};
+  return {...result,Вариант:plan.connectedOnly?"Проверенная схема":"Размещение",Оборудование:plan.network.map(n=>root.Engineering.models.get(n.model)?.name||n.name).join(", "),
+   Диапазон:(plan.draft?.band||"5")+" ГГц","Покрытие":fmt(R.manualRadio?.K," %"),"В худшей зоне":"—",Кабель:measured.length?fmt(measured.reduce((a,d)=>a+d.cableM,0)," м")+" ("+measured.length+"/"+links.length+")":"Нет трасс",
+   "Начальные затраты":(q.partial?"от ":"")+fmt(q.total," ₽"),"За 5 лет":"—"};
  }
  return {...result,Вариант:x?x.arch:"Нет подходящего варианта",Оборудование:x?x.name+" × "+x.n:"—",
-  "Покрытие 5 ГГц":fmt(R.input.level===3?x?.K95:x?.K90," %"),"В худшей зоне":fmt(x?.TCPz," Мбит/с"),Кабель:fmt(x?.L," м"),
+  Диапазон:"5 ГГц","Покрытие":fmt(R.input.level===3?x?.K95:x?.K90," %"),"В худшей зоне":fmt(x?.TCPz," Мбит/с"),Кабель:fmt(x?.L," м"),
   "Начальные затраты":(x?.incomplete?"от ":"")+fmt(x?.capex," ₽"),"За 5 лет":(x?.incomplete?"от ":"")+fmt(x?.tco," ₽")};
 }
 function mount(el,form,api){
@@ -99,9 +100,9 @@ function mount(el,form,api){
   const f=file.files[0];file.value="";if(!f)return;
   try{if(f.size>maxBytes)throw Error("Файл больше 3 МБ.");load(await f.text())}catch(e){status.textContent=e.message}
  };
- const slots=[null,null];
+ const slots=[null,null],maps=["",""];
  function compare(output){
-  output.innerHTML=slots.every(Boolean)?`<h3>Сравнение вариантов</h3><table><thead><tr><th>Показатель</th><th>А</th><th>Б</th></tr></thead><tbody>${Object.keys(slots[0]).map(k=>`<tr><th>${k}</th>${slots.map(m=>`<td>${esc(m[k])}</td>`).join("")}</tr>`).join("")}</tbody></table>
+  output.innerHTML=slots.every(Boolean)?`<h3>Сравнение вариантов</h3><div class="eng-maps">${maps.map((svg,i)=>`<figure><figcaption>${i?"Б":"А"} · ${esc(slots[i].Диапазон)} · ${esc(slots[i].Покрытие)}</figcaption>${svg}</figure>`).join("")}</div><table><thead><tr><th>Показатель</th><th>А</th><th>Б</th></tr></thead><tbody>${Object.keys(slots[0]).map(k=>`<tr><th>${k}</th>${slots.map(m=>`<td>${esc(m[k])}</td>`).join("")}</tr>`).join("")}</tbody></table>
   <small>У ручной схемы показан прогноз без запаса на замирания. Для автоподбора применяется запас уровня обслуживания. Сравнивайте покрытия при одинаковой методике.</small>`:
   slots.some(Boolean)?"Вариант "+(slots[0]?"А":"Б")+" зафиксирован. Измените модель на плане или откройте другой проект и запишите второй вариант.":"Сравнение хранится до закрытия страницы. Выберите вариант на плане, затем запишите А или Б.";
  }
@@ -136,7 +137,10 @@ function mount(el,form,api){
    try{
     const data=api.current();
     if(b.hasAttribute("data-report"))return printReport(data);
-    slots[+b.dataset.slot]=metrics(data,names());compare(output);
+    const i=+b.dataset.slot;
+    const temp=document.createElement("template");temp.innerHTML=data.view;
+    maps[i]=temp.content.querySelector(".nc-planbox svg")?.outerHTML||"";
+    slots[i]=metrics(data,names());compare(output);
    }catch(err){output.textContent=err.message}
   };
   out.querySelector(".nc-pv").before(box);

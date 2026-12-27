@@ -198,13 +198,13 @@
       const nodes=R.input.plan.network, links=nodes.filter(d=>d.uplink);
       const measured=links.filter(d=>Number.isFinite(d.cableM));
       const total=measured.reduce((sum,d)=>sum+d.cableM,0);
-      const signal=R.manualMap?`<p class="nc-legend"><b>Сигнал 5 ГГц, дБм</b> ${NP.RSSI.map(([,col,t])=>`<span><i style="background:${col}"></i>${t}</span>`).join("")}</p>`:"";
+      const signal=R.manualMap?`<p class="nc-legend"><b>Сигнал ${R.input.plan.draft?.band||"5"} ГГц, дБм</b> ${NP.RSSI.map(([,col,t])=>`<span><i style="background:${col}"></i>${t}</span>`).join("")}</p>`:"";
       return `<div class="nc-planbox">${root.RoomResult.svg(R,null,true)}</div>${signal}
       <p>${R.input.plan.connectedOnly?"Проверка подключений. Учитываются только узлы с подтверждённым питанием, портами и трассой до ввода.":"Прогноз размещения по всем узлам, включая неподключённые."} Для сравнения выберите вариант автоподбора выше.</p>
       <h3>Кабель по вашей трассе</h3>`+
-      table(["Откуда","Куда","Длина"],nodes.map(d=>[esc(d.uplink==="entry"?"Ввод":nodes.find(n=>n.id===d.uplink)?.name||"—"),esc(d.name),
+      table(["Откуда","Куда","Длина"],nodes.map(d=>[esc(d.uplink==="entry"?"Ввод":nodes.find(n=>n.id===d.uplink)?.name||"—"),esc(d.name)+(d.model?" · "+esc(root.Engineering?.models.get(d.model)?.name):""),
         !d.uplink?"Нет подключения":Number.isFinite(d.cableM)?f(d.cableM,2)+" м":"Не проложен"]))+
-      `<p>Проложено линий ${measured.length} из ${links.length}${measured.length?` · <b>${f(total,2)} м</b> по плану`:""}. Подъёмы, спуски и монтажный запас учитывайте отдельно.</p>`;
+      `<p>Проложено линий ${measured.length} из ${links.length}${measured.length?` · <b>${f(total,2)} м</b> по плану`:""}. Подъёмы, спуски и монтажный запас задайте в смете.</p>`+(root.Engineering?.report(R)||"");
     }
     const sg = (v, nd) => (v < 0 ? "−" : "+") + f(Math.abs(v), nd);
     if (o) {
@@ -250,7 +250,7 @@
       const manual = R.input.plan, labels = new Map(manual.network.map(d => [d.id,d.name]));
       const preview = R.manualRadio;
       h.push(box("note", "Схема из редактора и автоматическая рекомендация рассчитаны отдельно. Ниже автоподбор использует вашу геометрию и расчётные позиции узлов." +
-        (preview ? ` В вашей схеме прогнозируемая доля площади с сигналом 5 ГГц от ${f(preview.thr)} дБм составляет ${f(preview.K,1)} %. Это оценка без запаса на замирания сигнала.` : "")));
+        (preview ? ` В вашей схеме прогнозируемая доля площади с сигналом ${manual.draft?.band||"5"} ГГц от ${f(preview.thr)} дБм составляет ${f(preview.K,1)} %. Это оценка без запаса на замирания сигнала.` : "")));
       h.push(`<details><summary>Моя сеть · ${manual.network.length} устр.</summary>` +
         table(["Устройство","Подключено к","Координаты, м","Порты","PoE, Вт"],manual.network.map(d => [
          esc(d.name),esc(d.uplink==="entry"?"Ввод провайдера":labels.get(d.uplink)||"Не подключено"),
@@ -600,6 +600,7 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
     catch (e) { el.innerHTML = `<p class="nc-err">Не удалось загрузить данные калькулятора (${esc(e.message)}). Обновите страницу.</p>`; return; }
     const items = (cat.items || []).filter((i) => i && i.name && isNum(i.std) && isNum(i.price) && Array.isArray(i.bands));
     if (!items.length) { el.innerHTML = `<p class="nc-err">Данные об оборудовании в устаревшем формате — обновите страницу (Ctrl+F5).</p>`; return; }
+    root.Engineering?.init(items);
     eng = NE.create({ plans, catalog: { items } });
     meta = { updated: cat.updated, kt: items.filter((i) => i.src === "К Телеком").length };
     el.innerHTML = form(plans);
@@ -656,7 +657,11 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
     }
     const chg = (ev) => { if (!ev.target.closest("#nc-own, #nc-lay")) stale(); };
     fe.addEventListener("input", chg); fe.addEventListener("change", chg);
-    el.querySelector("#nc-out").addEventListener("click", (ev) => { if (ev.target.closest(".nc-rerun")) run(el); });
+    el.querySelector("#nc-out").addEventListener("click", (ev) => { if (ev.target.closest(".nc-rerun")) run(el);
+      if(ev.target.closest("[data-estimate]")){
+        if(el.querySelector("#nc-json").hidden){alert("Пересчитайте проект перед экспортом.");return}
+        root.exportEstimate(lastR);
+      } });
     fe.addEventListener("submit", (ev) => { ev.preventDefault(); if (!flow?.advance()) run(el); });
     el.querySelector("#nc-uadd").addEventListener("click", () => {
       const msg = el.querySelector("#nc-umsg"), u = readUser(fe);

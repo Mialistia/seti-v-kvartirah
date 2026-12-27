@@ -26,7 +26,7 @@ const paths={
 const icon=k=>`<svg width="19" height="19" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
 const btn=(a,t,k=a,c="",hide=false)=>`<button type="button" class="${c}" data-a="${a}" aria-label="${t}" title="${t}">${paths[k]?icon(k):""}${hide?"":`<span>${t}</span>`}</button>`;
 const tools={select:"Выбор",pen:"Стена",draw:"Контур",door:"Дверь",window:"Окно",entry:"Вход",pan:"Рука"};
-const networkTools={select:"Выбор",router:"Роутер",switch:"Коммутатор",ap:"Точка доступа",coverage:"5 ГГц"};
+const networkTools={select:"Выбор",router:"Роутер",switch:"Коммутатор",ap:"Точка доступа",coverage:"Карта"};
 const planNames=["Студия","1-комнатная","2-комнатная","3-комнатная","4-комнатная"];
 const planHints=["Открытая кухня","Линейная","Распашонка","Угловая","Евроформат"];
 function thumb(state){
@@ -77,7 +77,7 @@ L.mount=function(host,opts){
  <input type="file" accept=".json,application/json" hidden></header>
  <div class="rs-body"><aside class="rs-types"><div class="rs-room-panel">${btn("defaults","Стены квартиры","pen")}<h3>Добавить комнату</h3>${palette}<hr>${btn("demo","Открыть пример","logo")}</div>
  <div class="rs-net-panel"><h3>Устройства</h3>${["router","switch","ap"].map(k=>btn(k,networkTools[k])).join("")}
- <hr>${btn("coverage","Карта 5 ГГц","coverage")}<p>Выберите устройство и нажмите на план. Потяните за значок, чтобы переместить его.</p>
+ <hr>${btn("coverage","Покрытие","coverage")}<p>Выберите устройство и нажмите на план. Потяните за значок, чтобы переместить его.</p>
  <p>«Проверка» оставит на карте только узлы с кабелем до ввода, доступными портами и подтверждённым питанием. Без проверки видны все узлы.</p>
  <p>Выберите устройство и нажмите «Проложить кабель». Поставьте точки поворота от источника к устройству.</p></div></aside>
  <div class="rs-work"><svg class="rs-paper" aria-label="Планировка"></svg><div class="rs-guide"></div><div class="rs-empty"><b>Первая комната</b><div>${btn("first","Гостиная","new","rs-main")+btn("draw","Нарисовать","draw")}</div>${btn("templates","Готовые планировки","templates")}</div><div class="rs-hud">${btn("out","Уменьшить","minus","",true)}<span></span>${btn("in","Увеличить","new","",true)+btn("fit","Вместить план","fit","",true)}</div>
@@ -384,7 +384,7 @@ L.mount=function(host,opts){
  ins.dataset.scrollKey=scrollKey;
  if(net&&!s.network?.some(t=>t.id===device))device="";
  if(net&&!s.network?.some(t=>t.type!=="switch"))coverage=false;
- ins.innerHTML=net?V.inspector(s,device,coverage):o?`<h3>${tools[o.type]||"Проход"}${close}</h3>${num("size",o.size,"Ширина")}<p>Потяните за проём вдоль стены.</p>${btn("del","Удалить","del","rs-red")}`:
+ ins.innerHTML=net?`<label>Карта покрытия<select data-band>${["2,4","5","6"].map(b=>`<option value="${b}" ${(s.band||"5")===b?"selected":""}>${b} ГГц</option>`).join("")}</select></label>${coverage?"<small>Нажмите на свободную точку плана для оценки скорости.</small>":""}`+V.inspector(s,device,coverage):o?`<h3>${tools[o.type]||"Проход"}${close}</h3>${num("size",o.size,"Ширина")}<p>Потяните за проём вдоль стены.</p>${btn("del","Удалить","del","rs-red")}`:
  r?`<h3>${f(r.w*r.h/10000)} м² ${close}</h3><label>Название<input data-field="name" maxlength="40" value="${esc(r.name)}"></label><label>Назначение<select data-field="type">${options(Object.keys(M.types),r.type,k=>M.types[k][0])}</select></label>
  <div class="rs-row">${num("w",r.w,"Ширина")+num("h",r.h,"Глубина")}</div>
  ${wall?`<label>Общая стена<select data-field="mat">${options(["W1","W2","W3","W6","W7a","W7b","O"],s.materials[wall]||"W2",wname)}</select></label>`:""}
@@ -415,6 +415,7 @@ L.mount=function(host,opts){
  ins.classList.toggle("rs-on",!!(net||r||o||segment||pen||mode==="defaults"));ins.scrollLeft=scroll;
  $(".rs-empty").hidden=!!s.rooms.length||mode!=="select";
  const intro=!s.rooms.length?"Добавьте комнату или нарисуйте контур":!M.connection(s.rooms)?"Сдвиньте комнаты до общей стены":"Тяните за середину комнаты или за стену";
+
  $(".rs-guide").textContent=net?(mode==="select"?(s.network?.length?"Тяните устройство или выберите его для настройки":"Выберите роутер и укажите место на плане"):`${networkTools[mode]} · нажмите внутри комнаты`):({select:intro,draw:"Потяните от угла до угла на свободном месте",door:"Нажмите на общую стену",entry:"Укажите вход на внешней стене",window:"Нажмите на наружную стену",pan:"Потяните план для перемещения"})[mode];
  if(net&&s.connectedOnly){
   const report=N.audit(s.network);
@@ -534,11 +535,29 @@ L.mount=function(host,opts){
  safe(()=>{if(b.dataset.template){chosen=b.dataset.template;cards();$(`[data-template="${chosen}"]`).focus({preventScroll:true})}
  else if(b.dataset.devicePick){device=b.dataset.devicePick;mode="select";refresh()}
  else if(b.dataset.add&&!pen)add(b.dataset.add);else if(b.dataset.pick){pick(+b.dataset.pick);refresh(true)}else act(b.dataset.a)})});
+ ins.addEventListener("input",e=>{
+ if(e.target.dataset.findModel!==undefined){
+  const q=e.target.value.trim().toLowerCase();
+  for(const opt of ins.querySelectorAll("[data-net-field=model] option"))opt.hidden=!!opt.value&&!opt.textContent.toLowerCase().includes(q);
+ }
+});
  ins.addEventListener("change",e=>safe(()=>{
  const a=e.target.dataset.field,v=e.target.value,n=M.copy(s),r=n.rooms.find(t=>t.id===sel);
+ if(e.target.dataset.rate){
+   const rates=root.Engineering.rates(s.rates);
+   rates[e.target.dataset.rate]=v===""?NaN:Number(v);n.rates=root.Engineering.rates(rates);commit(n);
+   ins.querySelector(".eng-panel details").open=true;return;
+ }
+ if(e.target.dataset.band!==undefined){n.band=v;coverage=true;commit(n);return}
+ if(e.target.dataset.findModel!==undefined)return;
  if(e.target.dataset.netField){
   const key=e.target.dataset.netField;
-  const val=key==="powered"?v==="1":key==="uplink"?v||null:["ports","poe"].includes(key)?Number(v):v;
+  if(key==="model"){
+    const m=root.Engineering.models.get(v),d=s.network.find(x=>x.id===device);
+    n.network=N.update(s,device,{model:v,cost:null,radio:null,feed:"",powered:false,ports:m?.ports||({router:4,switch:8,ap:1})[d.type],poe:m?.poe||0});
+    commit(n);return;
+  }
+  const val=["cost","radio"].includes(key)?(v===""?null:Number(v)):key==="powered"?v==="1":key==="uplink"?v||null:["ports","poe"].includes(key)?Number(v):v;
   n.network=N.update(s,device,{[key]:val});commit(n);return;
  }
  if(e.target.hasAttribute("data-offset"))return;
@@ -601,6 +620,8 @@ L.mount=function(host,opts){
    device=node;mode="select";kind="device";
   }else if(mode!=="select"){
    const n=M.copy(s);n.network=N.add(s,mode,p.x,p.y);device=n.network.at(-1).id;commit(n);return;
+  }else if(coverage){
+   tell(V.probe(s,p));return;
   }else device="";
  }
  else if(mode==="draw")kind="draw";
