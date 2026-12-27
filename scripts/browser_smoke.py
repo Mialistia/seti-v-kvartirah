@@ -202,6 +202,13 @@ window.addEventListener("load", async () => {
   pcField.value="";pcField.dispatchEvent(new Event("input",{bubbles:true}));
   studio('apply');
   assert(pcField.value==="1"&&!pick("#plan-clients").hidden,"pcsync");
+  document.body.dataset.stage="installer";
+  const set=pick('.mk-preview');assert(set&&set.querySelector('svg')&&set.textContent.includes("RJ01"),"installer");
+  set.open=true;
+  let kitPrinted=false;
+  window.print=()=>{kitPrinted=!!pick('.wifi-report .mk-set svg')&&document.querySelectorAll('.wifi-report .mk-set table').length===3;window.dispatchEvent(new Event('afterprint'))};
+  pick('[data-install]').click();window.print=nativePrint;
+  assert(kitPrinted&&!pick('.wifi-report'),'printkit');set.open=false;
   pick('[data-studio-open]').click();studio('apply');
   assert(pcField.value==="1","pcstable");
   pick('.rs-start [data-reset]').click();
