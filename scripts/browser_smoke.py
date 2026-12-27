@@ -95,6 +95,21 @@ window.addEventListener("load", async () => {
   studio('undo'); assert(rooms()===1,'undo');
   studio('redo'); assert(rooms()===2,'redo');
   assert(pick('.rs').scrollWidth<=innerWidth+1,'studiooverflow');
+  const placeItem=type=>{
+    pick('.rs [data-place="'+type+'"]').click();
+    const target=pick('.rs-paper [data-r="1"] rect'),box=target.getBoundingClientRect();
+    target.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:box.left+box.width/2,clientY:box.top+box.height/2,button:0}));
+  };
+  placeItem('table');
+  assert(pick('.rs-paper [data-object]'),'furniture');
+  studio('turn');assert(pick('.rs [data-field=objW]').value==='65','rotated');
+  studio('copy');assert(document.querySelectorAll('.rs-paper [data-object]').length===2,'copied');
+  studio('del');studio('undo');studio('undo');studio('undo');studio('undo');
+  placeItem('lan');
+  const layer=pick('.rs [data-layer=sockets]');layer.click();
+  assert(!pick('.rs-paper [data-object]'),'layerhidden');layer.click();
+  assert(pick('.rs-paper [data-object]'),'layerrestored');
+  studio('undo');
   studio('pen');
   const paper=pick('.rs-paper');
   const dot=(u,v)=>{
