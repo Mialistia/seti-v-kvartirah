@@ -45,18 +45,31 @@
         <p>Подберите оборудование для домашнего Wi‑Fi за несколько шагов.</p>
         <button class="qg-close" type="button" aria-label="Закрыть методичку">${icon("close")}</button>
       </header>
-      <ol class="qg-steps">
-        ${step("home", "Квартира", "Заполните четыре шага или нажмите «Попробовать на примере». В профессиональном режиме можно уточнить параметры стен и эфира.")}
-        ${step("wifi", "Подключение и устройства", "Укажите тариф (C2), возможность проложить кабель (D3), число устройств (F1) и уровень обслуживания (G1).")}
-        ${step("plan", "Своя планировка и сеть", "В редакторе добавьте комнаты. В разделе <b>«Сеть»</b> расставьте устройства. Выберите роутер, нажмите <b>«Проложить кабель»</b> и вручную отметьте повороты трассы. Затем нажмите <b>«Готово»</b> и <b>«К расчёту»</b>.")}
-        ${step("router", "Свой роутер", "В блоке <b>G3 «Мои роутеры»</b> введите модель вручную или импортируйте файл JSON или XML.")}
-        ${step("results", "Результат подбора", "Нажмите <b>«Рассчитать»</b>. Сравните варианты по стоимости и проверьте покрытие на карте.")}
-      </ol>
+      <div class="qg-steps qg-choice">
+        <div class="qg-routes">
+          <button type="button" class="qg-demo">${icon("results")} Посмотреть пример</button>
+          <button type="button" class="qg-tour">${icon("plan")} Обучение в редакторе</button>
+        </div>
+        <ol>
+          ${step("home","Квартира","Для быстрой оценки укажите площадь и число комнат. Если есть чертёж, откройте планировщик.")}
+          ${step("wifi","Нагрузка","Введите тариф и число устройств, которые работают одновременно. ПК и ТВ из применённого плана уже учтены.")}
+          ${step("router","Подбор","Задайте бюджет и нажмите «Рассчитать». Проверьте слабые зоны на карте. Для своей проводной сети откройте монтажный комплект.")}
+        </ol>
+      </div>
       <footer class="qg-footer">
         <label class="qg-preference"><input type="checkbox"> Больше не показывать при открытии</label>
         <button class="qg-start" type="button">Начать расчёт ${icon("arrow")}</button>
       </footer>`;
 
+    dialog.querySelector(".qg-demo").addEventListener("click",()=>{
+      dialog.close();
+      document.getElementById("flow-demo")?.click();
+    });
+    dialog.querySelector(".qg-tour").addEventListener("click",()=>{
+      dialog.close();
+      document.querySelector("[data-studio-open]")?.click();
+      document.querySelector(".rs[open] [data-a=lesson]")?.click();
+    });
     const close = dialog.querySelector(".qg-close");
     const start = dialog.querySelector(".qg-start");
     const skip = dialog.querySelector("input");

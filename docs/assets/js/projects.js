@@ -100,7 +100,7 @@ function installationHtml(R){
   return `<div class="mk-link" style="margin-left:${Math.min(depth,6)*12}px">${l?`<b>${l.label}</b> ${l.from} → ${l.to}`:tags.get(d.id)+" · без подключения"} · ${esc(d.name)}</div>`+branch(d.id,depth+1);
  }).join("");
  return `<div class="mk-set"><h2>Монтажный комплект · моя сеть</h2>
-  <p>${warnings.length?"Черновик · есть замечания":"План по данным редактора"} · ${nodes.length} устройств и розеток · ${lines.length} линий</p>
+  <p>${warnings.length?"Черновик · есть замечания":"План по данным редактора"} · Устройств и розеток — ${nodes.length} · Линий — ${lines.length}</p>
   ${mountDrawing(R.input.plan,kit)}
   <p>Зелёный — стационарная линия, оранжевый — патч-корд. Показаны только проложенные трассы.</p>
   ${table(["Метка","Устройство","Комната","Модель","Порты занято / всего"],rows)}

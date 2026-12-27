@@ -274,3 +274,14 @@ body .gl-tip a {color:#b4f4df}
  .wifi-report .mk-set tr{break-inside:avoid}
  .wifi-report .mk-set table:last-of-type th:first-child{width:44%}
 }
+
+.qg-choice>ol{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.qg-choice .qg-routes{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.qg-choice .qg-routes button{flex:1 1 190px;display:flex;gap:8px;align-items:center;justify-content:center;min-height:44px;background:#e4f5ee;color:#075445;border:1px solid #b7dece;border-radius:12px;font:600 14px/1.3 system-ui;padding:9px;cursor:pointer}
+.qg-choice .qg-routes svg{width:20px;height:20px;flex:none}
+.qg-choice .qg-routes button:hover{background:#c9ebdf}
+.qg-choice .qg-routes button:focus-visible{outline:3px solid #108e73;outline-offset:2px}
+
+.qg-dialog .qg-steps.qg-choice{display:block;background:var(--qg-surface);padding:10px 12px}
+.qg-dialog .qg-choice li{padding:10px 6px}
+.qg-dialog .qg-choice ol{gap:0}

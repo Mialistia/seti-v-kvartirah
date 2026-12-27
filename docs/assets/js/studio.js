@@ -88,7 +88,7 @@ L.mount=function(host,opts){
  <hr>${btn("measure","Замеры","coverage")+btn("recommend","Где поставить Wi-Fi","coverage")+btn("coverage","Покрытие","coverage")}<p>Выберите устройство и нажмите на план. Потяните за значок, чтобы переместить его.</p>
  <p>«Проверка» оставит на карте только узлы с кабелем до ввода, доступными портами и подтверждённым питанием. Без проверки видны все узлы.</p>
  <p>Выберите устройство и нажмите «Проложить кабель». Поставьте точки поворота от источника к устройству.</p></div></aside>
- <div class="rs-work"><img class="rs-trace" hidden alt=""><svg class="rs-paper" aria-label="Планировка"></svg><div class="rs-guide"></div><div class="rs-empty"><b>Первая комната</b><div>${btn("first","Гостиная","new","rs-main")+btn("draw","Нарисовать","draw")}</div>${btn("trace","По изображению","load")+btn("templates","Готовые планировки","templates")}</div><div class="rs-hud">${btn("layers","Слои","", "rs-layer-toggle")}${btn("out","Уменьшить","minus","",true)}<span></span>${btn("in","Увеличить","new","",true)+btn("fit","Вместить план","fit","",true)}</div>
+ <div class="rs-work"><img class="rs-trace" hidden alt=""><svg class="rs-paper" aria-label="Планировка"></svg><div class="rs-guide"></div><div class="rs-empty"><b>Первая комната</b><div>${btn("first","Гостиная","new","rs-main")+btn("draw","Нарисовать","draw")}</div>${btn("trace","По изображению","load")+btn("templates","Готовые планировки","templates")}</div><div class="rs-hud">${btn("lesson","Обучение","")}${btn("layers","Слои","", "rs-layer-toggle")}${btn("out","Уменьшить","minus","",true)}<span></span>${btn("in","Увеличить","new","",true)+btn("fit","Вместить план","fit","",true)}</div>
  <div class="rs-dock rs-pen-dock">${btn("angle","90°","")+btn("prev","Назад","undo")+btn("endwall","Готово","","rs-main")+btn("cancelwall","Отмена","close")}</div>
  <div class="rs-dock rs-room-dock">${btn("types","Добавить","new","rs-mobile")+Object.entries(tools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-net-dock">${btn("measure","Замеры","coverage")+btn("recommend","Подбор мест","coverage")+btn("verified","Проверка","net")}${Object.entries(networkTools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-route-dock"><b></b>${btn("orth","Прямая","")}${btn("backpoint","Шаг назад","undo")+btn("finish","Готово","","rs-main")+btn("abort","Отмена","close")}</div><div class="rs-msg" role="status"></div></div>
  <aside class="rs-edit"></aside></div>
@@ -617,6 +617,22 @@ L.mount=function(host,opts){
    ${old?btn("removeReading","Удалить замер",""):""}</div>${btn("dismissActions","Отмена","")}`);
   $("[data-rssi]").focus();
  }
+ function lesson(step=0){
+  const lessons=[
+   ["Основа","Выберите планировку из галереи или обведите квартиру по фотографии. Если у вас уже есть план, оставьте его.","Открыть планировки","templates"],
+   ["Перегородка","Выберите начальную точку. Укажите длину и направление, затем нажмите «Провести». Чтобы разделить комнату, соедините её границы и нажмите «Готово».","Попробовать стену","pen"],
+   ["Роутер","Перейдите в «Сеть». Нажмите «Подбор мест» или поставьте роутер самостоятельно. Зелёная метка на схеме покажет предложенную позицию.","Подобрать место","recommend"],
+   ["Кабель","Выберите роутер, нажмите «Проложить кабель». Отметьте повороты от ввода по плинтусу. Нажмите «Готово». Для остальных устройств начните от источника подключения.","Открыть сеть","net"],
+   ["Проверка","Выберите диапазон, сравните карту с замерами и проверьте настройки. Нажмите «К расчёту». После заполнения анкеты раскройте монтажный комплект.","Вернуться к плану","dismissActions"]
+  ];
+  const [title,body,label,action]=lessons[step];
+  menu("Обучение · "+(step+1)+" из "+lessons.length,
+   `<div class="rs-lesson"><progress max="5" value="${step+1}"></progress><h3>${title}</h3><p>${body}</p>
+   ${btn("tryLesson",label,"")}<div>${step?btn("backLesson","Назад",""):""}${step<4?btn("nextLesson","Далее",""):btn("finishLesson","Завершить","")}</div>
+   <small>Кнопка «Обучение» откроет этот шаг снова. Шаги можно проходить в любом порядке.</small></div>`);
+  lessonStep=step;lessonAction=action;
+ }
+ let lessonStep=0,lessonAction="";
  function act(a){
  if(a==="recordReading"||a==="removeReading"){
   const {x,y,index}=reading,band=s.band||"5",input=$("[data-rssi]");
@@ -630,6 +646,17 @@ L.mount=function(host,opts){
   popup.close();popup.replaceChildren();commit(n);measureList();return;
  }
  if(popup.open){popup.close();popup.replaceChildren()}
+ if(["lesson","tryLesson","nextLesson","backLesson","finishLesson"].includes(a)){
+  if(routing||pen)throw Error("Завершите рисование или нажмите «Отмена».");
+  if(a==="finishLesson"){lessonStep=0;return}
+  if(a==="tryLesson"){
+   if(lessonAction==="recommend"&&s.rooms.length)section(true);
+   if(lessonAction==="pen"&&net)section(false);
+   if(["pen","recommend","net"].includes(lessonAction)&&!s.rooms.length)throw Error("Сначала создайте комнату или выберите планировку.");
+   return act(lessonAction);
+  }
+  lesson(lessonStep+(a==="nextLesson"?1:a==="backLesson"?-1:0));return;
+ }
  if(a==="dismissActions")return;
  if(a==="measure"||a==="measurePoint"){
   if(routing)throw Error("Завершите прокладку кабеля.");

@@ -1,6 +1,9 @@
 """Проверка автономной сборки в установленном Chrome. Используется временная копия сайта."""
 from pathlib import Path
 import json
+import sys
+import time
+import re
 import tempfile
 import shutil
 import subprocess
@@ -22,12 +25,25 @@ window.addEventListener("load", async () => {
   };
   if (innerWidth < 700) document.body.setAttribute('data-md-color-scheme','slate');
   const guide=pick('#nc-quick-guide');
-  assert(guide?.open,'quickguide');
+  document.body.dataset.viewport=String(innerWidth);
+  assert(guide?.open&&guide.scrollWidth<=guide.clientWidth+1,'quickguide');
+  assert(pick('.qg-demo')&&pick('.qg-tour'),'startchoices');
   pick('.qg-start').click();
   assert(!guide.open,'start');
   pick('#nw-help').click();
   assert(guide.open,'reopen');
-  pick('.qg-close').click();
+  pick('.qg-tour').click();
+  const lesson=act=>pick('.rs [data-a="'+act+'"]').click();
+  assert(pick('.rs-lesson')&&pick('.rs-actions').scrollWidth<=pick('.rs-actions').clientWidth+1,'lesson1');
+  lesson("nextLesson");lesson("backLesson");lesson("nextLesson");
+  assert(pick('.rs-lesson h3').textContent==='Перегородка','lesson2');
+  lesson("tryLesson");
+  assert(pick('.rs.rs-drawing'),'trywall');
+  lesson("cancelwall");lesson("lesson");
+  assert(pick('.rs-lesson h3').textContent==='Перегородка','resume');
+  lesson("nextLesson");lesson("nextLesson");lesson("nextLesson");lesson("finishLesson");
+  assert(!pick('.rs-actions[open]'),'endlesson');
+  lesson('close');
   pick('#flow-next').click();
   assert(pick('[name="rooms"]').getAttribute('aria-invalid')==='true' && pick('#nc-err button'),'required');
   pick('[name="rooms"]').value="2";
@@ -273,7 +289,30 @@ cases = [
 ]
 with tempfile.TemporaryDirectory() as work:
     root = shutil.copytree(root, Path(work) / "offline")
+    # Собираем переносимый HTML только во временной копии.
+    scripts = root.parent / "scripts"
+    scripts.mkdir()
+    shutil.copyfile(Path(__file__).with_name("standalone.py"), scripts / "standalone.py")
+    subprocess.run([sys.executable, str(scripts / "standalone.py")], check=True)
+    standalone = root.parent / "WiFi_Calculator.html"
+    quick = """<script>
+    window.addEventListener("load",()=>{
+      document.querySelector(".qg-demo")?.click();
+      if(document.querySelector(".flow-result .flow-card, .flow-card") &&
+         !document.getElementById("nc-json").hidden &&
+         !document.querySelector('script[src],link[rel=stylesheet]'))
+        document.body.dataset.portable="ok";
+    });
+    </script>"""
+    standalone.write_text(standalone.read_text(encoding="utf-8").replace("</body>",quick+"</body>"),encoding="utf-8")
+    portable = subprocess.run([browser, '--headless', '--disable-gpu', '--disable-background-networking',
+                               '--virtual-time-budget=5000', '--dump-dom', standalone.as_uri()+'#calculator'],
+                              capture_output=True, timeout=45,check=True)
+    if b'data-portable="ok"' not in portable.stdout:
+        raise SystemExit("Не прошла проверка переносимого HTML в Chrome")
+    print("Переносимый HTML — учебный расчёт OK")
     for i, (width, fields, expected) in enumerate(cases):
+        started = time.perf_counter()
         script = probe.replace('VALUES', json.dumps(fields)).replace('EXPECTED', expected)
         page = root / ('test-%d.html' % i)
         page.write_text((root/'calculator.html').read_text(encoding='utf-8').replace('</body>',script+'</body>'), encoding='utf-8')
@@ -285,4 +324,5 @@ with tempfile.TemporaryDirectory() as work:
             import re
             print(re.findall(rb'data-(?:stage|reason|issue)="[^"]+"',result.stdout)[:8])
             raise SystemExit(f'Проверка Chrome не прошла для {expected}, ширина {width}')
-        print(f'Chrome, {width}px — {expected} OK')
+        actual = re.search(rb'data-viewport="(\d+)"', result.stdout)
+        print(f'Chrome, {width}px — {expected} OK, viewport {int(actual[1])}px, {time.perf_counter()-started:.2f} с')

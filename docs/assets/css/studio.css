@@ -303,3 +303,15 @@ dialog.rs {padding:0;margin:0;border:0;position:fixed;inset:0;width:100%;height:
 .rs .rs-survey button[data-a=removeReading],.rs .rs-survey [role=alert]{color:#932716}
 .rs .rs-survey button:is([data-a=recordReading],[data-a=measurePoint]){background:#086a57;color:white}
 .rs .rs-net-dock [data-a=measure]{min-width:68px}
+
+.rs .rs-actions:has(.rs-lesson){width:min(380px,95vw)}
+.rs .rs-lesson progress{display:block;width:100%;accent-color:#087764}
+.rs .rs-lesson h3{margin:12px 0 6px}
+.rs .rs-lesson p{line-height:1.55}
+.rs .rs-lesson>div{display:flex;justify-content:space-between;margin:10px 0}
+.rs .rs-lesson [data-a=tryLesson]{width:100%;background:#066b58;color:white}
+.rs .rs-lesson [data-a=tryLesson]:hover{background:#064338}
+.rs .rs-hud [data-a=lesson] span{display:inline;min-width:0}
+
+.rs .rs-hud [data-a=lesson]{color:#075b50;background:#e5f5ee}
+@media(max-width:440px){.rs .rs-hud{gap:0;right:4px}.rs .rs-hud button{padding-inline:5px}}
