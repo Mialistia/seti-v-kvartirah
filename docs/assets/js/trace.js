@@ -31,8 +31,9 @@ async function decode(file){
   throw Error("Содержимое файла не похоже на JPG, PNG или WebP.");
  const url=URL.createObjectURL(file),img=new Image();
  try{
-  img.src=url;
-  try{await img.decode()}catch{throw Error("Не удалось прочитать изображение.")}
+  await new Promise((ok,fail)=>{
+   img.onload=ok;img.onerror=()=>fail(Error("Не удалось прочитать изображение."));img.src=url;
+  });
   const size=Math.max(img.naturalWidth,img.naturalHeight);
   if(!size||img.naturalWidth*img.naturalHeight>50000000)throw Error("Уменьшите изображение до 50 мегапикселей.");
   const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");

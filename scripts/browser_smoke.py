@@ -12,7 +12,9 @@ if not browser:
 
 probe = r"""
 <script>
+window.addEventListener("unhandledrejection",e=>document.body.dataset.reason=String(e.reason).slice(0,120));
 window.addEventListener("load", async () => {
+  document.body.dataset.stage="start";
   const pick = selector => document.querySelector(selector);
   const act = name => pick('.kq [data-act="' + name + '"]');
   const assert = (ok, name) => {
@@ -67,9 +69,15 @@ window.addEventListener("load", async () => {
   const canvas=document.createElement("canvas");canvas.width=800;canvas.height=400;
   canvas.getContext("2d").strokeRect(20,20,740,360);
   const input=modal.querySelector("[type=file]"),dt=new DataTransfer();
-  dt.items.add(new File([await new Promise(resolve=>canvas.toBlob(resolve))],"test.png",{type:"image/png"}));
+  document.body.dataset.stage="upload";
+  const bytes=Uint8Array.from(atob(canvas.toDataURL("image/jpeg").split(",")[1]),c=>c.charCodeAt(0));
+  dt.items.add(new File([bytes],"test.jpg",{type:"image/jpeg"}));
   input.files=dt.files;await input.onchange({target:input});
-  await modal.querySelector("img").decode();
+  document.body.dataset.stage="preview";
+  const preview=modal.querySelector("img");
+  assert(preview.src,"filedecode");
+  if(!preview.complete)await new Promise((ok,fail)=>{preview.onload=ok;preview.onerror=fail});
+  document.body.dataset.stage="calibrate";
   const surface=modal.querySelector("svg"),rect=surface.getBoundingClientRect();
   for(const x of [.25,.75])surface.dispatchEvent(new MouseEvent("click",{clientX:rect.left+x*rect.width,clientY:rect.top+rect.height/2}));
   const known=modal.querySelector("[type=number]");known.value="400";known.dispatchEvent(new Event("input"));
@@ -79,6 +87,7 @@ window.addEventListener("load", async () => {
   studio("undo");assert(pick(".rs-trace").hidden,"traceundo");
   studio("redo");assert(!pick(".rs-trace").hidden,"traceredo");
   studio("undo");
+  document.body.dataset.stage="rooms";
   pick('.rs [data-add="living"]').click();
   pick('.rs [data-add="bed"]').click();
   const rooms = () => document.querySelectorAll('.rs-paper [data-r]').length;
@@ -198,6 +207,6 @@ with tempfile.TemporaryDirectory() as work:
         if result.returncode or b'data-smoke="passed"' not in result.stdout:
             print(result.stderr.decode(errors='replace')[-700:])
             import re
-            print(re.findall(rb'data-issue="([a-z]+)"',result.stdout))
+            print(re.findall(rb'data-(?:stage|reason|issue)="[^"]+"',result.stdout)[:8])
             raise SystemExit(f'Проверка Chrome не прошла для {expected}, ширина {width}')
         print(f'Chrome, {width}px — {expected} OK')
