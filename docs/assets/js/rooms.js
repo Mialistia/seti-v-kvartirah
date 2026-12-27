@@ -7,7 +7,7 @@ const types = {
  hall:["Прихожая","п",280,180,"#f1ede8"], office:["Кабинет","ж",300,300,"#ebe7fa"],
  kids:["Детская","ж",330,370,"#fbe7df"], store:["Кладовая","х",180,150,"#efece6"]
 };
-const copy=o=>JSON.parse(JSON.stringify(o)), clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
+const copy=o=>o?.trace?{...JSON.parse(JSON.stringify({...o,trace:undefined})),trace:{...o.trace}}:JSON.parse(JSON.stringify(o)), clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
 const sum=rs=>rs.reduce((s,r)=>s+r.w*r.h,0)/10000;
 function limits(rs){
  if(!rs.length)return {x:0,y:0,w:0,h:0};
@@ -358,6 +358,7 @@ function validate(s){
  const materials={};
  for(const [k,v] of Object.entries(s.materials||{}))if(/^\d+-\d+$/.test(k)&&["W1","W2","W3","W6","W7a","W7b","O"].includes(v))materials[k]=v;
  const clean={rooms,openings,materials,network:[]};settings(s,clean);if(s.connectedOnly===true)clean.connectedOnly=true;
+ if(s.trace)clean.trace=root.PlanTrace.validate(s.trace);
  if(s.rates&&root.Engineering)clean.rates=root.Engineering.rates(s.rates);
  if(["2,4","5","6"].includes(s.band))clean.band=s.band;
  if(typeof s.template==="string"&&/^К[1-5]$/.test(s.template)){

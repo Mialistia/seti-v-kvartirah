@@ -12,7 +12,7 @@ if not browser:
 
 probe = r"""
 <script>
-window.addEventListener("load", () => {
+window.addEventListener("load", async () => {
   const pick = selector => document.querySelector(selector);
   const act = name => pick('.kq [data-act="' + name + '"]');
   const assert = (ok, name) => {
@@ -61,6 +61,24 @@ window.addEventListener("load", () => {
   pick('[data-blank]').click();
   const studio = a => pick('.rs [data-a="'+a+'"]').click();
   assert(pick('.rs[open] .rs-paper').clientHeight>100,'studio');
+  studio("trace");
+  const modal=pick(".trace-box[open]");
+  assert(modal&&modal.querySelector("[data-ok]").disabled,"traceopen");
+  const canvas=document.createElement("canvas");canvas.width=800;canvas.height=400;
+  canvas.getContext("2d").strokeRect(20,20,740,360);
+  const input=modal.querySelector("[type=file]"),dt=new DataTransfer();
+  dt.items.add(new File([await new Promise(resolve=>canvas.toBlob(resolve))],"test.png",{type:"image/png"}));
+  input.files=dt.files;await input.onchange({target:input});
+  await modal.querySelector("img").decode();
+  const surface=modal.querySelector("svg"),rect=surface.getBoundingClientRect();
+  for(const x of [.25,.75])surface.dispatchEvent(new MouseEvent("click",{clientX:rect.left+x*rect.width,clientY:rect.top+rect.height/2}));
+  const known=modal.querySelector("[type=number]");known.value="400";known.dispatchEvent(new Event("input"));
+  assert(!modal.querySelector("[data-ok]").disabled&&modal.scrollWidth<=modal.clientWidth+1,"calibration");
+  modal.querySelector("[data-ok]").click();
+  assert(!pick(".rs-trace").hidden&&pick(".rs-paper").dataset.mode==="draw","traceactive");
+  studio("undo");assert(pick(".rs-trace").hidden,"traceundo");
+  studio("redo");assert(!pick(".rs-trace").hidden,"traceredo");
+  studio("undo");
   pick('.rs [data-add="living"]').click();
   pick('.rs [data-add="bed"]').click();
   const rooms = () => document.querySelectorAll('.rs-paper [data-r]').length;
