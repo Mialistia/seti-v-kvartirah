@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const read=p=>fs.readFileSync(new URL("../"+p,import.meta.url),"utf8");
-for(const k of ['engine','glossary','plan','layout','rooms','room-network','room-netview','room-templates','room-result','calc'])await import('../docs/assets/js/'+k+'.js');
+for(const k of ['engine','glossary','plan','layout','trace','rooms','room-network','room-netview','room-templates','room-result','calc'])await import('../docs/assets/js/'+k+'.js');
 const plans=JSON.parse(read("docs/assets/data/plans.json")),catalog=JSON.parse(read("tests/fixtures/equipment_i4.json"));
 const eng=NetEngine.create({plans,catalog}),M=RoomModel;
 NetLayout.init(plans);
@@ -44,7 +44,7 @@ test("Г-образный план передаётся в расчёт в ре�
 test("Управление через события — создание, перетаскивание, отмена, JSON, расчёт",()=>{
  const make=()=>{
   const children={};return {dataset:{},events:{},style:{},clientWidth:900,clientHeight:660,classList:{toggle(){},remove(){}},
-  getBoundingClientRect:()=>({left:0,top:0}),focus(){},setPointerCapture(){},setAttribute(){},addEventListener(k,f){this.events[k]=f},
+  getBoundingClientRect:()=>({left:0,top:0}),focus(){},setPointerCapture(){},getAttribute(k){return this[k]},removeAttribute(k){delete this[k]},setAttribute(){},addEventListener(k,f){this.events[k]=f},
   querySelector:k=>children[k]??=make(),querySelectorAll:()=>[],showModal(){this.open=true},close(){this.open=false}};
  };
  const d=make(),host=make(),form=make();form.elements={area:{},rooms:{},cls:{}};
@@ -58,6 +58,16 @@ test("Управление через события — создание, пе�
  const paper=d.querySelector(".rs-paper");
  host.querySelector('[data-studio-open]').onclick();assert(d.open);assert.match(paper.innerHTML,/Гостиная/);
  click("blank");assert.equal(saved.rooms.length,0);
+ const photo={iw:800,ih:400,w:800,x:0,y:0,src:"data:image/jpeg;base64,/9j/2Q==",opacity:65};
+ let shift=false;
+ ctx.PlanTrace={...PlanTrace,open:(s,apply)=>apply(photo,shift)};
+ click("trace");assert.equal(paper.dataset.mode,"draw");
+ move("",{},210,180,120,190);assert.equal(saved.rooms.length,1);
+ assert.match(paper.innerHTML,/rs-dimensions/);
+ const geometry=saved.rooms;
+ shift=true;click("trace");move("",{},50,60);assert.ok(saved.trace.x>0);
+ assert.deepEqual(saved.rooms,geometry);click("undo");assert.equal(saved.trace.x,0);
+ click("blank");assert.equal(saved.trace,undefined);
  click(null,"living");click(null,"bed");assert.equal(saved.rooms.length,2);
  click("undo");assert.equal(saved.rooms.length,1);click("redo");
  const original=M.copy(saved);
