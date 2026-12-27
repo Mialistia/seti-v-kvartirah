@@ -47,6 +47,7 @@
       }
     }
 
+    if(draft&&root.Furnish)out.push(root.Furnish.layer(draft.rooms,X,Y,1,null));
     const map = manual ? R.manualMap : R.map;
     if (map?.pts?.length && map.step > 0) {
       out.push(`<g class="nc-result-heat" opacity=".61" shape-rendering="crispEdges">${V.heatPaths(g, map)}</g>`);

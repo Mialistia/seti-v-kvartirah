@@ -177,6 +177,7 @@ function split(s,id,axis,offset){
  const r=s.rooms.find(q=>q.id===id),len=axis==="x"?"w":"h";
  if(offset<60||r[len]-offset<60)throw Error("По обе стороны нужно оставить хотя бы 60 см.");
  const n={...r,id:1+Math.max(...s.rooms.map(a=>a.id)),name:nameFor(s.rooms,r.name),[axis]:r[axis]+offset,[len]:r[len]-offset};
+ if(r.items)root.Furnish.split(r,n,axis,offset);
  r[len]=offset;
  s.rooms.push(n);
  for(const o of s.openings.filter(o=>o.id===id)){
@@ -303,6 +304,7 @@ function zones(r){
 function contains(z,x,y){return z.parts.some(([l,t,h,b])=>l<=x&&x<h&&t<=y&&y<b)}
 function roomsOf(rs){return rs.flatMap(r=>zones(r).map(z=>({...z,r})))}
 function roomData(r,src){
+ if(src.items!=null)r.items=root.Furnish.validate(r,src.items);
  if(src.lines!=null&&!Array.isArray(src.lines))throw Error("Проверьте участки стен.");
  if(src.lines?.length){
   r.lines=checkLines(src);
