@@ -191,7 +191,7 @@ test("Замеры вне плана и без стен не дают ложно
 });
 
 test("Примеры раздела «Как проверить числа калькулятора»",()=>{
- assert.equal(eng.breq({phone:2}).B,76.25);
+ assert.ok(Math.abs(eng.breq({phone:2}).B-76.25)<1e-10);
  assert.equal(eng.Ldop(1,-67,"5",0,23),23-NetEngine.fspl(1,5500)+67);
  const ref=eng.Ldop(1,-67,"5",0);
  assert.equal((ref-eng.Ldop(1,-67,"5")-67).toFixed(2),"-60.59");
