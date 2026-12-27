@@ -316,3 +316,46 @@ const sec = GL.section();
 for (const id of ids) assert.ok(sec.includes(`id="g-${id}"`), `раздел: нет якоря g-${id}`);
 assert.match(GL.q("tco"), /^<a class="gl-q" href="#g-tco" data-g="tco" aria-label="Пояснение: TCO 5 лет">\?<\/a>$/);
 console.log("Калькулятор: формулы, вывод и подсказки проверены");
+
+{
+  const plan={studio:true,area:55,draft:{network:["router","jack","pc","tv","pc","switch"].map(type=>({type}))}};
+  assert.deepEqual(UI.planClients(plan),{pc:2,tv:1});
+  assert.deepEqual(UI.planClients(null),{pc:0,tv:0});
+  assert.equal(UI.clientTotal("3",2),"3");
+  assert.equal(UI.clientTotal("",2),"2");
+  assert.equal(UI.clientTotal("1",2),"2");
+  assert.equal(UI.clientTotal("",0),"");
+  assert.equal(UI.clientTotal("1.2",2),"1.2");
+  const fm={...UI.defaults(),plan,dev:{pc:"",tv:"3"}};
+  const {p,err}=UI.toParams(fm);
+  assert.equal(p.dev.pc,2);
+  assert.equal(p.dev.tv,3);
+  assert.ok(!err.some(e=>e.startsWith("F1")));
+  fm.dev.pc="1";
+  assert.ok(UI.toParams(fm).err.some(e=>e.includes("на плане уже 2")));
+}
+{
+  const field = value => Object.assign(new EventTarget(), {value, validity:{}});
+  const pc=field(""), tv=field("3"), note={};
+  let plan={draft:{network:[{type:"pc"},{type:"tv"}]}};
+  const {syncClients,manual}=UI.bindClients({querySelector:()=>note},{elements:{dev_pc:pc,dev_tv:tv}},()=>plan);
+  syncClients();syncClients();
+  assert.equal(pc.value,"1");
+  assert.equal(tv.value,"3");
+  const saved={...manual};
+  pc.value="5";pc.dispatchEvent(new Event("input"));
+  syncClients();
+  assert.equal(pc.value,"5");
+  pc.value="1";syncClients(saved);
+  plan=null;syncClients();
+  assert.equal(pc.value,"");
+  assert.equal(tv.value,"3");
+  assert.equal(note.hidden,true);
+  plan={draft:{network:[{type:"pc"},{type:"pc"}]}};
+  pc.value="1";syncClients(null);
+  assert.equal(pc.value,"2");
+  pc.value="";pc.dispatchEvent(new Event("change"));
+  assert.equal(pc.value,"2");
+  plan=null;syncClients();
+  assert.equal(pc.value,"");
+}

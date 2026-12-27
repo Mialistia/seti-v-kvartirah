@@ -180,7 +180,15 @@ window.addEventListener("load", async () => {
   configure('[data-band]','2,4');
   assert(pick('.rs-net-heat path')&&pick('.rs [data-band]').value==='2,4','band');
   studio('rooms');assert(!pick('.rs-net-heat'),'roomsagain');
-  studio('close');
+  const pcField=pick('[name=dev_pc]');
+  pcField.value="";pcField.dispatchEvent(new Event("input",{bubbles:true}));
+  studio('apply');
+  assert(pcField.value==="1"&&!pick("#plan-clients").hidden,"pcsync");
+  pick('[data-studio-open]').click();studio('apply');
+  assert(pcField.value==="1","pcstable");
+  pick('.rs-start [data-reset]').click();
+  assert(pcField.value===""&&pick("#plan-clients").hidden,"pcreset");
+  pcField.value="1";pcField.dispatchEvent(new Event("change",{bubbles:true}));
   pick('#nc-lay details').open=true;
   pick('.nc-lay-b[data-act="open"]').click();
   assert(pick('.kq-cv svg') && pick('.kq-cv').clientHeight > 120, 'canvas');
