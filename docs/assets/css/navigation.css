@@ -257,3 +257,20 @@ body .gl-tip a {color:#b4f4df}
 .pj-drawing label,.pj-drawing small{display:block;margin:10px 0}
 .pj-drawing input[type=checkbox]{appearance:auto;accent-color:#086958;width:17px;height:17px;vertical-align:middle}
 @media print{body>.wifi-drawing svg.nc-plan{width:100%!important;height:auto!important;max-height:80vh!important;max-width:100%!important;min-width:0!important;break-inside:avoid}}
+
+.mk-preview{overflow-x:auto}
+.mk-set{display:block!important;line-height:1.45;color:inherit}
+.mk-set>svg{display:block;width:100%;height:auto;max-height:490px;background:#fff;border:1px solid #d5e4de;border-radius:12px}
+.mk-set .mk-link{padding:5px 8px;border-left:2px solid #198170;overflow-wrap:anywhere;break-inside:avoid}
+.mk-set .mk-link b{display:inline-block;background:#def4eb;color:#104b40;border-radius:4px;padding:1px 5px}
+.mk-set h2,.mk-set h3{text-align:left}
+.mk-set table{font-variant-numeric:tabular-nums}
+.mk-set td:first-child{font-weight:600}
+@media print{
+ .wifi-report .mk-set>svg{max-height:132mm;break-inside:avoid}
+ .wifi-report .mk-set h2:not(:first-child){break-before:page}
+ .wifi-report .mk-set table{table-layout:fixed;font-size:9pt!important}
+ .wifi-report .mk-set thead{display:table-header-group}
+ .wifi-report .mk-set tr{break-inside:avoid}
+ .wifi-report .mk-set table:last-of-type th:first-child{width:44%}
+}

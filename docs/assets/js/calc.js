@@ -606,7 +606,7 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
     out.innerHTML = render(lastR, {...meta, assumptions:flow?.assumptions(values)});
     dl.hidden = false;
     selectedPlan=lastR.input.plan?.manualNetwork?pick(lastR,"@manual","manual"):pvDefault(lastR);
-    projects?.result(out);
+    projects?.result(out,lastR);
     if (LAY) LAY.ran();
     const box = out.querySelector(".nc-pv"), uid = box ? box.id.slice(6) : null;
     const s = o.pick && uid ? pick(lastR, o.pick, "own") : null;

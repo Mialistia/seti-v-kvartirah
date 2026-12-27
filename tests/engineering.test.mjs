@@ -124,3 +124,39 @@ test("Первая установка, выбор точки доступа и �
  assert.ok(Math.abs(a.current.low-a.reason.P)<.01);
  assert.throws(()=>RoomNetView.placement({...empty,band:"6"},opts),/модель/);
 });
+
+await import("../docs/assets/js/projects.js");
+test("Монтажный журнал — цепочка портов, номера, метраж без патч-корда",()=>{
+ const s=example();
+ s.network=N.add(s,"jack",250,150);
+ s.network=N.add(s,"pc",150,150);
+ s.network=s.network.map(d=>({...d,route:[]}));
+ const plan=M.toPlan(s,{eng,plans}),R={input:{plan,tariff:500}};
+ const k=WifiProjects.installation(R);
+ assert.equal(k.lines.length,5);
+ assert.equal(k.lines[1].from,"R01 · LAN 1");
+ assert.equal(k.lines[3].from,"SW01 · P3");
+ assert.equal(k.lines[3].to,"RJ01 · тыл");
+ assert.equal(k.lines[4].from,"RJ01 · лицо");
+ assert.equal(k.lines[4].label,"П01");
+ assert.equal(k.lines[4].metres,1);
+ assert.equal(k.length,plan.network.slice(0,4).reduce((a,d)=>a+d.cableM,0));
+ assert.equal(k.quote.metres,E.quote(plan.network).metres);
+ const html=WifiProjects.installationHtml(R);
+ assert.match(html,/Кабельный журнал/);
+ assert.match(html,/Структурная схема/);
+ assert.ok(!/NaN|undefined/.test(html));
+ assert.equal(WifiProjects.installation({input:{}}),null);
+});
+test("Монтажный комплект отмечает неполные трассы, нехватку портов и свободные розетки",()=>{
+ const s=example();
+ s.network=N.add(s,"jack",250,150);
+ s.network=N.add(s,"tv",150,150);
+ s.network=N.update(s,s.network[4].id,{uplink:null});
+ const plan=M.toPlan(s,{eng,plans});plan.network[1].ports=2;
+ const R={input:{plan}},k=WifiProjects.installation(R);
+ assert.match(k.lines.at(-1).from,/нет порта/);
+ assert.equal(k.lines.at(-1).metres,null);
+ assert.ok(k.warnings.some(x=>x.includes("проложите трассу")));
+ assert.match(WifiProjects.installationHtml(R),/TV01 · без подключения/);
+});
