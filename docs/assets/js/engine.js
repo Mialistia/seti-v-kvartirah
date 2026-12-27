@@ -753,7 +753,7 @@
       if (own?.studio && own.manualNetwork) {
         const ready=own.connectedOnly?root.RoomNetwork.audit(own.network).ready:null;
         const band=own.draft?.band||"5";
-        const nodes=own.network.filter(d=>(!ready||ready.has(d.id))&&(root.Engineering?root.Engineering.source(d,band):d.type!=="switch"));
+        const nodes=own.network.filter(d=>(!ready||ready.has(d.id))&&(root.Engineering?root.Engineering.source(d,band):["router","ap"].includes(d.type)));
         const aps=nodes.map(d=>d.pos);
         if (aps.length) {
           const v = preview(q, aps,null,band,nodes.map(d=>root.Engineering?.source(d,band)));

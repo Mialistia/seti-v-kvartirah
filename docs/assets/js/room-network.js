@@ -4,7 +4,18 @@
 
   const maxDevices = 64;
   const maxBends = 256;
-  const defaultPorts = { router: 4, switch: 8, ap: 1 };
+  const defaultPorts = { router: 4, switch: 8, ap: 1, jack: 2, pc: 1, tv: 1 };
+  const client=d=>d.type==="pc"||d.type==="tv";
+  const wired=d=>client(d)||d.type==="jack";
+  const namesByType={jack:"RJ-45",pc:"ПК",tv:"Телевизор"};
+  function accepts(d,source){
+    if(!source)return !wired(d);
+    if(client(source))return false;
+    if(client(d))return source.type==="jack";
+    if(source.type==="jack")return false;
+    if(d.type==="jack")return source.type==="router"||source.type==="switch";
+    return true;
+  }
   const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
   const byId = (items) => new Map(items.map(item => [item.id, item]));
 
@@ -58,7 +69,8 @@
       }
       const item = { id, type, name: name.trim(), ports, poe, uplink };
       Object.assign(item,root.Engineering?.clean(device));
-      if(device.powered===true)item.powered=true;
+      if(wired(item)){item.ports=defaultPorts[type];item.poe=0}
+      if(device.powered===true&&type!=="jack")item.powered=true;
       const clean = { ...item, roomId, x, y };
       if (Object.hasOwn(device, "route")) {
         const route = routeOf(device.route, uplink, b);
@@ -67,7 +79,16 @@
       network.push(clean);
       classic.push({ ...item, ...(item.model?{roomId}:{}), pos: [(r.x + x - b.x) / 100, (r.y + y - b.y) / 100] });
     }
-    if (classic.length) root.NetLayout.validateNetwork({ W: b.w / 100, H: b.h / 100, network: classic });
+    if (classic.length) root.NetLayout.validateNetwork({ W: b.w / 100, H: b.h / 100, network: classic },true);
+    const map=byId(network),taken=new Set();
+    for(const d of network){
+      if(!d.uplink)continue;
+      if(!accepts(d,map.get(d.uplink)))throw Error("Подключите RJ-45 к роутеру или коммутатору, а ПК и ТВ — к розетке.");
+      if(client(d)){
+        if(taken.has(d.uplink))throw Error("Эта розетка уже занята. Выберите другую.");
+        taken.add(d.uplink);
+      }
+    }
     return { network, classic, b };
   }
 
@@ -129,7 +150,7 @@
     const network = validate(s), devices = byId(network);
     let number = 1;
     while (devices.has("D" + number)) number++;
-    const base = root.NetLayout.DEV_NAME[type], names = new Set(network.map(d => d.name));
+    const base = namesByType[type]||root.NetLayout.DEV_NAME[type], names = new Set(network.map(d => d.name));
     let name = base, suffix = 2;
     while (names.has(name)) name = base + " " + suffix++;
     const connected = network.filter(d => reachesEntry(d, devices));
@@ -138,7 +159,12 @@
     let uplink = null;
     if (type === "router") uplink = "entry";
     if (type === "switch") uplink = router?.id ?? null;
-    if (type === "ap") uplink = sw?.id ?? router?.id ?? null;
+    if (type === "ap"||type==="jack") uplink = sw?.id ?? router?.id ?? null;
+    if(client({type})){
+      const available=network.filter(t=>t.type==="jack"&&!network.some(o=>o.uplink===t.id));
+      const distance=t=>{const p=point(s,t);return Math.hypot(p.x-x,p.y-y)};
+      uplink=available.sort((a,b)=>distance(a)-distance(b))[0]?.id??null;
+    }
 
     network.push({ id: "D" + number, type, name, ports: defaultPorts[type], poe: 0, uplink,
       ...position(s, x, y) });
@@ -170,6 +196,7 @@
     return remaining.map(d => {
       let up = d.uplink;
       while (up !== null && up !== "entry" && !keep.has(up)) up = old.get(up).uplink;
+      if(up!==d.uplink&&wired(d))up=null;
       if (up !== d.uplink && Array.isArray(d.route)) return { ...d, uplink: up, route: null };
       return { ...d, uplink: up };
     });
@@ -239,7 +266,7 @@
         else if(!d.uplink)reason="нет подключения";
         else if(1+network.filter(x=>x.uplink===d.id).length>d.ports)reason="не хватает портов";
         else if(!Array.isArray(d.route))reason="нет трассы кабеля";
-        else if(!d.powered)reason="питание не подтверждено";
+        else if(d.type!=="jack"&&!d.powered)reason="питание не подтверждено";
         else if(d.uplink==="entry"&&d.type!=="router")reason="нет роутера на вводе";
         else if(d.uplink!=="entry"&&!by.has(d.uplink))reason="нет источника";
         if(reason){problems.set(node.id,`${node.name} — ${d===node?"":d.name+" / "}${reason}`);break}
@@ -259,5 +286,5 @@
     }
     return out;
   }
-  root.RoomNetwork = { audit, orthogonal, validate, add, move, update, remove, reflow, point, path, lengthM, toPlan, warnings };
+  root.RoomNetwork = { accepts,client,wired,audit, orthogonal, validate, add, move, update, remove, reflow, point, path, lengthM, toPlan, warnings };
 })(globalThis);

@@ -691,11 +691,11 @@
     const y = r4(Math.min(pl.H - 0.1, Math.max(0.1, Math.round(p[1] / SNAP) * SNAP)));
     return [x, y];
   }
-  function validateNetwork(pl) {
+  function validateNetwork(pl, studio = false) {
     if (!Array.isArray(pl.network) || !pl.network.length || pl.network.length > 64) throw new Error("неверное количество сетевых устройств");
     const byId = new Map();
     for (const d of pl.network) {
-      if (!d || typeof d !== "object" || !Object.hasOwn(DEV_NAME, d.type)) throw new Error("неизвестный тип сетевого устройства");
+      if (!d || typeof d !== "object" || (!Object.hasOwn(DEV_NAME, d.type) && !(studio===true && ["jack","pc","tv"].includes(d.type)))) throw new Error("неизвестный тип сетевого устройства");
       if (typeof d.id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(d.id) || byId.has(d.id)) throw new Error("ID устройств должны быть уникальными");
       planText(d.name, 40, "название устройства"); planPoint(d.pos, pl.W, pl.H, "устройство");
       if (!Number.isInteger(d.ports) || d.ports < 1 || d.ports > 64) throw new Error("число портов должно быть от 1 до 64");

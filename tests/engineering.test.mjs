@@ -60,3 +60,38 @@ test("Цена комплекта, незаполненная смета и пр
  assert.throws(()=>E.rates({cable:-1}));
  assert.throws(()=>E.clean({cost:"<b>"}));
 });
+
+test("Розетка и ПК — трассы, проверка и отдельный патч-корд",()=>{
+ const s=example();
+ s.network=N.add(s,"jack",250,150);
+ s.network=N.add(s,"pc",150,150);
+ const [,,,j,pc]=s.network;
+ assert.equal(j.uplink,s.network[1].id);assert.equal(pc.uplink,j.id);
+ assert.equal(E.source(pc,"5"),null);assert.equal(E.source(j,"2,4"),null);
+ s.network=N.update(s,j.id,{route:[]});s.network=N.update(s,pc.id,{route:[],powered:true});
+ assert.equal(N.audit(s.network).ready.size,5);
+ const plan=M.toPlan(JSON.parse(JSON.stringify(s)),{eng,plans});
+ assert.equal(plan.network[4].cableM,1);
+ const q=E.quote(plan.network,{sockets:1,patch:190});
+ assert.equal(q.rows.find(x=>x[0]==="Розетки")[1],1);
+ assert.equal(q.rows.find(x=>x[0]==="Коннекторы")[1],7);
+ assert.equal(q.rows.find(x=>x[0].startsWith("Патч-корд"))[3],190);
+ assert.equal(q.metres,E.quote(plan.network.slice(0,4)).metres);
+ assert.equal(q.partial,false);
+ const R=eng.calc({...NetCalcUI.toParams(NetCalcUI.defaults()).p,plan,area:plan.area,cls:plan.cls});
+ assert.match(NetCalcUI.render(R),/Патч-корд/);
+ assert.match(RoomResult.svg(R,null,true),/rs-net-jack/);
+});
+test("Занятая RJ-45, удаление линии и недопустимые источники",()=>{
+ const s=example();
+ for(const kind of ["jack","tv","pc"])s.network=N.add(s,kind,120,125);
+ const [r,sw,ap,j,tv,pc]=s.network;
+ assert.equal(tv.uplink,j.id);assert.equal(pc.uplink,null);
+ assert.throws(()=>N.update(s,pc.id,{uplink:j.id}),/занята/);
+ for(const id of [r.id,sw.id,ap.id,"entry"])assert.throws(()=>N.update(s,pc.id,{uplink:id}));
+ assert.throws(()=>N.update(s,j.id,{uplink:"entry"}));
+ s.network=N.update(s,tv.id,{route:[]});
+ s.network=N.remove(s,j.id);
+ assert.equal(s.network[3].uplink,null);
+ assert.equal(N.lengthM(s,s.network[3]),null);
+});
