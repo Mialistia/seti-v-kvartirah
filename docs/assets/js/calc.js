@@ -11,6 +11,51 @@
   if (!NE) throw new Error("calc.js: сначала подключите engine.js");
   const GL = root.NetGlossary;
   const q = (id) => (GL ? GL.q(id) : "");   // маркер «?»: подсказка и ссылка на раздел «Термины и обозначения»
+  function planClients(plan) {
+    const counts = {pc:0, tv:0};
+    for (const d of plan?.draft?.network || []) {
+      if (d.type === "pc" || d.type === "tv") counts[d.type]++;
+    }
+    return counts;
+  }
+  // F1 — общее число. Сохраняем ручной ввод отдельно от автозаполнения.
+  function clientTotal(raw, count) {
+    if (!count || (raw !== "" && (!Number.isInteger(+raw) || +raw < 0))) return raw;
+    return String(Math.max(count, +raw));
+  }
+  function bindClients(el, fe, currentPlan) {
+    const manual = {};
+    const keys = ["pc", "tv"];
+    function syncClients(saved) {
+      const counts = planClients(currentPlan());
+      for (const k of keys) {
+        const input = fe.elements?.["dev_"+k];
+        if (!input) continue;
+        if (saved !== undefined) {
+          const raw = saved?.[k];
+          manual[k] = typeof raw === "string" && /^(?:[0-9]{1,3})?$/.test(raw)
+            && clientTotal(raw, counts[k]) === input.value ? raw : input.value;
+        }
+        if (!input.validity?.badInput) input.value = clientTotal(manual[k] ?? input.value, counts[k]);
+      }
+      const note = el.querySelector("#plan-clients");
+      if (!note) return;
+      note.hidden = !counts.pc && !counts.tv;
+      note.textContent = note.hidden ? "" : `На плане уже учтены ПК — ${counts.pc}, ТВ — ${counts.tv}, включая устройства без подключения. Введите общее число, если есть ещё устройства. Очистите поле, чтобы вернуть число с плана.`;
+    }
+    for (const k of keys) {
+      const input = fe.elements?.["dev_"+k];
+      if (!input?.addEventListener) continue;
+      manual[k] = input.value;
+      input.addEventListener("input", () => { manual[k] = input.value; });
+      input.addEventListener("change", () => {
+        manual[k] = input.value;
+        if (input.value === "" && !input.validity.badInput)
+          input.value = clientTotal("", planClients(currentPlan())[k]);
+      });
+    }
+    return {manual, syncClients};
+  }
   const DEV_KEYS = ["tv", "console", "laptop", "phone", "pc", "iot"];   // «Планшет» заменён на «ПК» (И1, табл. 10)
   const DEV_FORM = { tv: 1, console: 1, laptop: 2, phone: 3, pc: 1, iot: 8 };   // семья из 3 человек (И1, табл. 11), планшет → ПК
   const BANDS = ["2,4", "5", "6"];
@@ -68,10 +113,16 @@
     const pl = rng("pl_mbps", "D4 «Тест Powerline, Мбит/с»", 1, 2500); if (pl !== null) p.pl_mbps = pl;
     const price = rng("pl_cost", "D5 «Комплект Powerline, ₽»", 0, 10000000); if (price !== null) p.pl_cost = price;
     const b = rng("budget", "G2 «Бюджет, ₽»", 1, 10000000); if (b !== null) p.budget = b;
+    const counts = planClients(fm.plan);
     for (const k of DEV_KEYS) {
       const v = num(fm.dev?.[k]);
       if (v === null || v < 0 || v > 200 || !Number.isInteger(v)) { if (v !== null || (fm.dev?.[k] ?? "") !== "") err.push(`F1 «${NE.DEV[k][0]}»: целое число 0–200`); p.dev[k] = 0; }
       else p.dev[k] = v;
+      if (counts[k] > p.dev[k]) {
+        if (fm.dev?.[k] !== "" && fm.dev?.[k] != null)
+          err.push(`F1 «${NE.DEV[k][0]}»: на плане уже ${counts[k]}. Укажите общее число или очистите поле.`);
+        p.dev[k] = counts[k];
+      }
     }
     if (!Object.values(p.dev).some((v) => v > 0)) err.push("F1: укажите хотя бы одно устройство");
     p.user = (fm.user || []).map(userParams);
@@ -332,7 +383,7 @@
   const groupRow = (label, ctl, hint = "") => `<div class="nc-row nc-row-group"><span>${label}${hint ? ` <small>${hint}</small>` : ""}</span><div class="nc-group">${ctl}</div></div>`;
   function openPrintDetails(doc) { const closed = []; for (const d of doc.querySelectorAll("#nc-out details, #nc-gloss details")) if (!d.open) { d.open = true; closed.push(d); } return closed; }
   function restorePrintDetails(closed) { for (const d of closed) d.open = false; }
-  root.NetCalcUI = { defaults, toParams, userParams, render, planSvg, rssiColor, pick, pvDefault, pvButtons, pvLabel, planView, ownX, pvSwitch, formHtml: form, userListHtml, openPrintDetails, restorePrintDetails };
+  root.NetCalcUI = { bindClients, planClients, clientTotal, defaults, toParams, userParams, render, planSvg, rssiColor, pick, pvDefault, pvButtons, pvLabel, planView, ownX, pvSwitch, formHtml: form, userListHtml, openPrintDetails, restorePrintDetails };
   if (typeof document === "undefined") return;
 
   // ---------------------------------------------------------------- страница
@@ -376,6 +427,7 @@ ${row("E2", "Свободны каналы 36–64 (5 ГГц)" + q("ch"), `<sele
 </fieldset>
 <fieldset id="nw-4"><legend>Пользователи и устройства (F)</legend>
 <p class="nc-sub"><b class="nc-code">F1</b> Устройства, одновременно в сети, шт.${q("n")} <small>справа — скорость b${q("b")} и коэффициент одновременности k<sub>одн</sub>${q("kodn")}; из них считается B<sub>треб</sub>${q("breq")}</small></p>
+<p id="plan-clients" class="nc-sub" role="status" hidden></p>
 ${DEV_KEYS.map((k) => row("", esc(NE.DEV[k][0]), `<input name="dev_${k}" type="number" min="0" max="200" step="1" value="${d.dev[k]}">`, `${f(NE.DEV[k][1], 1)} Мбит/с, k<sub>одн</sub> ${f(NE.DEV[k][2], 3)}`)).join("\n")}
 ${row("F2", "Есть клиенты Wi-Fi 6E/7 и нужен диапазон 6 ГГц" + q("ghz6"), `<input name="need6" type="checkbox">`)}
 ${row("F4", "Нужен VPN на роутере (удалённая работа)" + q("func"), `<input name="vpn" type="checkbox">`)}
@@ -608,7 +660,8 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
     // данные формы изменены после расчёта — предупредить, что результат устарел (пересчёт — по кнопке)
     const stale = () => { el.querySelector("#nc-json").hidden = true; const out = el.querySelector("#nc-out"); if (!lastR || out.querySelector(".nc-stale")) return;
       out.insertAdjacentHTML("afterbegin", `<div class="admonition warning nc-stale" role="status"><p>Данные формы изменены — результат ниже устарел. <button type="button" class="nc-lay-b nc-rerun">Пересчитать</button></p></div>`); };
-    LAY = root.NetLayout && root.NetLayout.mount ? root.NetLayout.mount(el.querySelector("#nc-lay"), { plans, form: fe, eng, hasResult: () => !!lastR, run: () => run(el), onChange: stale }) : null;
+    const {manual, syncClients} = bindClients(el, fe, () => LAY?.value());
+    LAY = root.NetLayout && root.NetLayout.mount ? root.NetLayout.mount(el.querySelector("#nc-lay"), { plans, form: fe, eng, hasResult: () => !!lastR, run: () => run(el), onChange: () => { syncClients(); stale(); } }) : null;
     if (document.createElement) flow = wizard(el, fe);
     el.querySelector("#nw-import").addEventListener("click",()=>{
       flow?.go(5,true); const own=el.querySelector("#nc-own");own.open=true;
@@ -624,13 +677,13 @@ ${row("", "Уже куплено (первый узел есть)" + q("capex"),
         }
       });
       projects=root.WifiProjects?.mount(el,fe,{
-        get:()=>({flow:flow.state(),layout:LAY.project(),routers:users.length?JSON.parse(root.RouterIO.serialize(users,"json")):null,
+        get:()=>({manualClients:{...manual},flow:flow.state(),layout:LAY.project(),routers:users.length?JSON.parse(root.RouterIO.serialize(users,"json")):null,
           selection:!el.querySelector("#nc-json").hidden&&selectedPlan?{key:selectedPlan.key,m:selectedPlan.m}:null}),
         prepare:data=>{
           const list=data.routers?root.RouterIO.parse(JSON.stringify(data.routers),"json",{validate:u=>eng.userItem(userParams(u),0)}):[];
           const restore=LAY.prepareProject(data.layout);
           return ()=>{
-            restore();users=list;showUsers(el);ownPending=false;
+            restore();syncClients(data.manualClients ?? null);users=list;showUsers(el);ownPending=false;
             flow.restore(data.flow);lastR=selectedPlan=null;el.querySelector("#nc-out").replaceChildren();el.querySelector("#nc-json").hidden=true;
             const key=data.selection?.key,mode=data.selection?.m;
             if(key&&typeof key==="string"&&[...Object.keys(PV)].includes(mode)&&run(el,{scroll:""})){
