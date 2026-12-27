@@ -88,15 +88,60 @@ L.mount=function(host,opts){
  <hr>${btn("coverage","Покрытие","coverage")}<p>Выберите устройство и нажмите на план. Потяните за значок, чтобы переместить его.</p>
  <p>«Проверка» оставит на карте только узлы с кабелем до ввода, доступными портами и подтверждённым питанием. Без проверки видны все узлы.</p>
  <p>Выберите устройство и нажмите «Проложить кабель». Поставьте точки поворота от источника к устройству.</p></div></aside>
- <div class="rs-work"><img class="rs-trace" hidden alt=""><svg class="rs-paper" aria-label="Планировка"></svg><div class="rs-guide"></div><div class="rs-empty"><b>Первая комната</b><div>${btn("first","Гостиная","new","rs-main")+btn("draw","Нарисовать","draw")}</div>${btn("trace","По изображению","load")+btn("templates","Готовые планировки","templates")}</div><div class="rs-hud">${btn("out","Уменьшить","minus","",true)}<span></span>${btn("in","Увеличить","new","",true)+btn("fit","Вместить план","fit","",true)}</div>
+ <div class="rs-work"><img class="rs-trace" hidden alt=""><svg class="rs-paper" aria-label="Планировка"></svg><div class="rs-guide"></div><div class="rs-empty"><b>Первая комната</b><div>${btn("first","Гостиная","new","rs-main")+btn("draw","Нарисовать","draw")}</div>${btn("trace","По изображению","load")+btn("templates","Готовые планировки","templates")}</div><div class="rs-hud">${btn("layers","Слои","", "rs-layer-toggle")}${btn("out","Уменьшить","minus","",true)}<span></span>${btn("in","Увеличить","new","",true)+btn("fit","Вместить план","fit","",true)}</div>
  <div class="rs-dock rs-pen-dock">${btn("angle","90°","")+btn("prev","Назад","undo")+btn("endwall","Готово","","rs-main")+btn("cancelwall","Отмена","close")}</div>
  <div class="rs-dock rs-room-dock">${btn("types","Добавить","new","rs-mobile")+Object.entries(tools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-net-dock">${btn("verified","Проверка","net")}${Object.entries(networkTools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-route-dock"><b></b>${btn("orth","Прямая","")}${btn("backpoint","Шаг назад","undo")+btn("finish","Готово","","rs-main")+btn("abort","Отмена","close")}</div><div class="rs-msg" role="status"></div></div>
  <aside class="rs-edit"></aside></div>
+ <dialog class="rs-actions" aria-label="Действия на плане"></dialog>
  <dialog class="rs-gallery" aria-label="Готовые планировки"><div class="rs-ghead"><div><b>Готовые планировки</b><p>Выберите квартиру, затем откройте её для редактирования.</p></div>${btn("dismiss","Закрыть","close","",true)}</div>
  <div class="rs-cards"></div><div class="rs-gfoot">${btn("mirror","Отразить","mirror")}<small>Текущий план и сеть можно вернуть через отмену.</small>${btn("use","Открыть план","","rs-main")}</div></dialog>`;
  document.body.appendChild(d);
  const $=q=>d.querySelector(q),paper=$(".rs-paper"),ins=$(".rs-edit"),msg=$(".rs-msg"),file=$("input[type=file]");
- const gallery=$(".rs-gallery");
+ const gallery=$(".rs-gallery"),popup=$(".rs-actions");
+ const layers={objects:"Мебель",sockets:"Розетки в комнатах",dimensions:"Размеры",cables:"Кабели",devices:"Оборудование"};
+ const visible={dimensions:true,cables:true,devices:true};
+ const locks={rooms:false,partition:false,object:false,device:false};
+ function menu(title,html,e){
+  popup.innerHTML='<header><strong>'+title+'</strong>'+btn("dismissActions","Закрыть","close","",true)+'</header>'+html;
+  popup.showModal();
+  popup.style.left=M.clamp(e?.clientX??(innerWidth-popup.offsetWidth)/2,4,innerWidth-popup.offsetWidth-4)+"px";
+  popup.style.top=M.clamp(e?.clientY??(innerHeight-popup.offsetHeight)/2,4,innerHeight-popup.offsetHeight-4)+"px";
+ }
+ function layersMenu(){
+  const rows=(obj,state,key)=>Object.entries(obj).map(([k,t])=>`<label><input type="checkbox" data-${key}="${k}" ${state[k]?"checked":""}> ${t}</label>`).join("");
+  menu("Слои",rows(layers,{...visible,objects:showObjects,sockets:showSockets},"visible")+
+   "<b>Запретить перетаскивание</b>"+rows({rooms:"Комнаты и их границы",partition:"Перегородки",object:"Мебель и розетки",device:"Устройства и точки кабеля"},locks,"lock")+
+   "<small>Настройки действуют в редакторе до перезагрузки. Скрытые объекты участвуют в расчёте.</small>");
+ }
+ popup.addEventListener("change",e=>{
+  const {visible:key,lock}=e.target.dataset,on=e.target.checked;
+  if(lock)locks[lock]=on;
+  if(key==="objects"||key==="sockets"){
+   const input=$('[data-layer="'+key+'"]');input.checked=on;input.dispatchEvent(new Event("change",{bubbles:true}));
+  }else if(key){
+   visible[key]=on;
+   if(!visible.devices){device="";if(net)mode="select"}
+   refresh();
+  }
+ });
+ popup.addEventListener("cancel",e=>e.stopPropagation());
+ paper.addEventListener("contextmenu",e=>{
+  e.preventDefault();
+  if(pen||routing||drag)return;
+  const hit=key=>e.target.closest("[data-"+key+"]")?.dataset;
+  const cut=hit("cut"),obj=hit("object"),node=hit("device"),edge=hit("wall"),roomHit=hit("r");
+  let title="План",actions="";
+  pick();device="";
+  if(net&&node){device=node.device;title="Устройство";actions=(s.network.find(t=>t.id===device)?.uplink?btn("route","Проложить кабель",""):"")+btn("del","Удалить","del")}
+  else if(!net&&cut){chosenWall={id:+cut.owner,i:+cut.cut};title="Перегородка";actions=btn("del","Удалить стену","del")}
+  else if(!net&&obj){object={id:+obj.owner,i:+obj.object};title="Предмет";actions=btn("turn","Повернуть","")+btn("copy","Дублировать","copy")+btn("del","Удалить","del")}
+  else if(!net&&edge){
+   const z=M.walls(s.rooms)[+edge.wall],p=coord(e);
+   chosenWall={key:M.wallId(z),at:M.clamp(z.v?p.y:p.x,z.a,z.b-.01)};title="Стена";
+  }else if(!net&&roomHit){pick(+roomHit.r);title="Комната";actions=btn("pen","Начать перегородку","pen")+btn("copy","Дублировать","copy")}
+  refresh();
+  menu(title,(title==="План"?"":btn("dismissActions","Свойства",""))+actions+btn("layers","Слои","")+btn("fit","Вместить план","fit"),e);
+ });
  function cards(){
   $(".rs-cards").innerHTML=planNames.map((name,i)=>{
     const cls="К"+(i+1),q=T.make(opts.plans,cls,mirror);
@@ -154,7 +199,9 @@ L.mount=function(host,opts){
   return M.validate(n);
  }
  function mark(p){
-  const point=snapPoint(p,pen.at(-1));
+  appendPoint(snapPoint(p,pen.at(-1)));
+ }
+ function appendPoint(point){
   if(!owner(s,point))throw Error("Начните внутри комнаты или на её границе.");
   if(pen.length){
    if(point.every((v,i)=>v===pen.at(-1)[i]))return;
@@ -268,7 +315,7 @@ L.mount=function(host,opts){
  }else if(!t&&image.getAttribute?.("src"))image.removeAttribute("src");
  paper.dataset.trace=image.hidden?"off":"on";
  paper.style.backgroundSize=`${step}px ${step}px`;paper.style.backgroundPosition=`${X(0)-step/2}px ${Y(0)-step/2}px`;
- paper.dataset.mode=mode;$(".rs-hud span").textContent=Math.round(200*k)+"%";
+ paper.dataset.mode=mode;$(".rs-hud > span").textContent=Math.round(200*k)+"%";
  $("header strong").textContent=f(M.sum(A))+" м²";
  let g="";
  for(const r of A){
@@ -291,7 +338,7 @@ L.mount=function(host,opts){
  const n=Math.floor((w-16)/7.6),t=r.name.length>n?r.name.slice(0,n-1)+"…":r.name;
  if(p>55)g+=label(cx,cy-1,t,Math.min(14,Math.max(11,w/10)));
  g+=label(cx,cy+(p>55?17:4),f(r.w*r.h/10000)+(w>70?" м²":""),w>65?12:9,"#556377",500);
- if(w>115&&h>110&&!a)g+=label(cx,y+h-15,`${m(r.w)} × ${m(r.h)} м`,11,"#525e70",500);
+ if(visible.dimensions&&w>115&&h>110&&!a)g+=label(cx,y+h-15,`${m(r.w)} × ${m(r.h)} м`,11,"#525e70",500);
  }
  g+="</g>";
  }
@@ -353,6 +400,10 @@ L.mount=function(host,opts){
   if(active)for(const [cx,cy] of [[x,y],[u,v]])g+=`<circle cx="${cx}" cy="${cy}" r="4" stroke="#087162" fill="white" pointer-events="none"/>`;
  }
  if(pen){
+  if(hover){
+   const guide='stroke="#087965" stroke-width="1" stroke-dasharray="4 5" pointer-events="none"';
+   g+=line(0,Y(hover[1]),paper.clientWidth,Y(hover[1]),guide)+line(X(hover[0]),0,X(hover[0]),paper.clientHeight,guide);
+  }
   const trail=hover&&pen.length?[...pen,hover]:pen;
   for(let i=0;i<trail.length;i++){
    const [u,v]=trail[i],x=X(u),y=Y(v);
@@ -369,13 +420,15 @@ L.mount=function(host,opts){
   g+=`<g data-jack="${d.id}"><circle cx="${X(p.x)}" cy="${Y(p.y)}" r="11" fill="#14618b" stroke="white"/>${label(X(p.x),Y(p.y)+4,"RJ",10,"white")}</g>`;
  }
  if(net)g+=V.devices(q,X,Y,device);
+ paper.classList.toggle("rs-no-cables",!visible.cables);
+ paper.classList.toggle("rs-no-devices",!visible.devices);
  if(routing){
   const node=q.network.find(t=>t.id===device);
   $('[data-a="orth"] span').textContent=rightAngles?"90°":"Свободно";
   $(".rs-route-dock b").textContent=N.lengthM(q,node).toFixed(2).replace(".",",")+" м";
   $('[data-a="backpoint"]').disabled=!routing.length;
  }
- if(!net&&!pen&&sel&&mode==="select"){
+ if(visible.dimensions&&!net&&!pen&&sel&&mode==="select"){
   const r=A.find(z=>z.id===sel);
   if(r&&r.w*k>92&&r.h*k>92){
    const x=X(r.x),y=Y(r.y),w=r.w*k,h=r.h*k;
@@ -431,12 +484,14 @@ L.mount=function(host,opts){
   if(pen||mode==="defaults"){
    ins.innerHTML=wallPanel((pen&&ink)||s.profile||M.standard,pen?"Новая стена":"Стены квартиры")+
     (pen?"<p>Щёлкните в начале, затем на каждом повороте. Для разделения соедините две стены под прямыми углами.</p>":btn("allwalls","Применить ко всем","pen")+btn("none","Готово","close"));
+   if(pen?.length)ins.insertAdjacentHTML("afterbegin",`<div class="rs-exact"><label>Длина, см<input type="number" data-length min="5" max="5000" placeholder="120"></label><label>Направление<select data-direction><option value="1,0">→ Вправо</option><option value="-1,0">← Влево</option><option value="0,1">↓ Вниз</option><option value="0,-1">↑ Вверх</option></select></label>${btn("exact","Провести","")}</div>`);
    $('[data-a="angle"] span').textContent=free?"Свободно":"90°";
    $('[data-a="prev"]').disabled=!pen?.length;
    $('[data-a="endwall"]').disabled=!pen||pen.length<2;
   }else if(segment){
    const {st,len,w,l}=segment;
    ins.innerHTML=wallPanel(st,"Участок · "+m(len)+" м")+
+    (l&&(l.p[0]===l.p[2]||l.p[1]===l.p[3])?`<label>Сдвиг, см (+ ${l.p[0]===l.p[2]?"вправо":"вниз"})<input type="number" data-shift step="1" value="5"></label>`+btn("shift","Сдвинуть",""):"")+
     btn("inherit","Как в квартире","undo")+
     (len>=10&&(!l||l.p[0]===l.p[2]||l.p[1]===l.p[3])?`<label>Разрез от начала, см<input type="number" data-offset value="${Math.round(len/2)}"></label>`+btn("splitwall","Разделить участок","pen"):"")+
     (w?.n?btn("openwall",s.materials[w.key]==="O"?"Вернуть стену":"Открытый проход","door"):"")+
@@ -503,6 +558,22 @@ L.mount=function(host,opts){
  view.k=k;render();
  }
  function act(a){
+ if(popup.open){popup.close();popup.replaceChildren()}
+ if(a==="dismissActions")return;
+ if(a==="layers"){if(routing)throw Error("Сначала завершите трассу.");layersMenu();return}
+ if(a==="route"&&device)visible.cables=true;
+ if(net&&["router","switch","ap","jack","pc","tv"].includes(a))visible.devices=true;
+ if(a==="exact"&&pen?.length){
+  const n=Number($("[data-length]").value),[x,y]=pen.at(-1),[dx,dy]=$("[data-direction]").value.split(",").map(Number);
+  if(!Number.isInteger(n)||n<5||n>5000)throw Error("Введите целое число от 5 до 5000 см.");
+  appendPoint([x+dx*n,y+dy*n]);return;
+ }
+ if(a==="shift"&&chosenWall?.id){
+  if(locks.partition)throw Error("Снимите запрет перемещения перегородок в слоях.");
+  const by=Number($("[data-shift]").value);
+  if(!Number.isInteger(by)||!by||Math.abs(by)>5000)throw Error("Укажите сдвиг в целых сантиметрах со знаком.");
+  const next=M.copy(s);shiftWall(next,by,by);commit(next);return;
+ }
  if(routing){
   if(a==="orth"){rightAngles=!rightAngles;refresh();return}
   if(a==="finish"){
@@ -740,9 +811,20 @@ L.mount=function(host,opts){
  drag={p,kind,z,id:e.pointerId,x:e.clientX,y:e.clientY,view:{...view},start:op()&&M.locate(s,op())};
  paper.setPointerCapture(e.pointerId);render();
  }));
+ function shiftWall(q,dx,dy){
+  const {r,l}=selected(q),[x,y,u,v]=l.p;
+  let sx=x===u?dx:0,sy=y===v?dy:0;
+  if(x!==u&&y!==v){sx=dx;sy=dy}
+  for(const a of r.lines)for(const j of [0,2]){
+   if((a.p[j]===x&&a.p[j+1]===y)||(a.p[j]===u&&a.p[j+1]===v)){
+    a.p[j]+=sx;a.p[j+1]+=sy;
+   }
+  }
+ }
  function motion(e){
  if(pen&&!drag&&pen.length&&e.pointerType!=="touch"){hover=snapPoint(coord(e),pen.at(-1));render();return}
  const t=drag;if(!t||t.id!==e.pointerId)return;
+ if(locks[t.kind]||(locks.rooms&&["move","resize"].includes(t.kind))||(locks.device&&t.kind==="bend"))return;
  const dx=e.clientX-t.x,dy=e.clientY-t.y;
  if(!t.moved&&Math.hypot(dx,dy)<4)return;t.moved=true;
  if(t.kind==="pan"){view.x=t.view.x-dx/view.k;view.y=t.view.y-dy/view.k;render();return}
@@ -761,14 +843,7 @@ L.mount=function(host,opts){
   t.next=q;render(q);return;
  }
  if(t.kind==="partition"){
-  const {r,l}=selected(q),[x,y,u,v]=l.p;
-  let sx=x===u?round(dx/view.k):0,sy=y===v?round(dy/view.k):0;
-  if(x!==u&&y!==v){sx=round(dx/view.k);sy=round(dy/view.k)}
-  for(const a of r.lines)for(const j of [0,2]){
-   if((a.p[j]===x&&a.p[j+1]===y)||(a.p[j]===u&&a.p[j+1]===v)){
-    a.p[j]+=sx;a.p[j+1]+=sy;
-   }
-  }
+  shiftWall(q,round(dx/view.k),round(dy/view.k));
   try{t.next=M.validate(q);t.bad=false;render(t.next)}
   catch{t.bad=true;t.next=null}
   return;
@@ -867,10 +942,16 @@ L.mount=function(host,opts){
  paper.addEventListener("wheel",e=>{e.preventDefault();if(!drag)zoom(e.deltaY<0?1.12:1/1.12,coord(e))},{passive:false});
  d.addEventListener("cancel",e=>{if(gallery.open)return;if(routing){e.preventDefault();routing=null;cancel();return}if(drag||mode!=="select"||$(".rs-types").classList.contains("rs-show")){e.preventDefault();pick();cancel()}});
  d.addEventListener("keydown",e=>{
+ if(popup.open)return;
+ if(e.key==="Enter"&&e.target.matches("[data-length],[data-shift]")){e.preventDefault();safe(()=>act(pen?"exact":"shift"));return}
  if(pen&&e.key==="Enter"&&!e.target.closest("input,select,button")){e.preventDefault();safe(()=>act("endwall"));return}
  if(routing&&e.key==="Enter"&&!e.target.closest("button")){e.preventDefault();safe(()=>act("finish"));return}
  if(gallery.open||e.target.matches("input,select")||drag)return;
  const mod=e.ctrlKey||e.metaKey;
+ if(!mod&&!e.altKey&&!pen&&!routing){
+  const shortcut=({KeyL:"layers",KeyF:"fit",KeyV:"select",KeyW:net?null:"pen",KeyH:net?null:"pan"})[e.code];
+  if(shortcut){e.preventDefault();safe(()=>act(shortcut));return}
+ }
  const a=mod&&e.code==="KeyZ"?(e.shiftKey?"redo":"undo"):mod&&e.code==="KeyY"?"redo":mod&&e.code==="KeyD"?"copy":e.key==="Delete"?"del":null;
  if(a){e.preventDefault();safe(()=>act(a))}
  });

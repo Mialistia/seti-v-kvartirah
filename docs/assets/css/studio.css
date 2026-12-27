@@ -264,3 +264,20 @@ dialog.rs {padding:0;margin:0;border:0;position:fixed;inset:0;width:100%;height:
 .rs .rs-paper[data-mode=select] [data-object]{cursor:move}
 .rs .rs-paper[data-mode=select] [data-object]:hover{stroke:#007862}
 .rs .rs-paper[data-mode=place]{cursor:copy}
+
+.rs .rs-actions{position:fixed;inset:auto;margin:0;padding:14px;width:min(290px,96vw);max-height:92dvh;background:#fff;color:#203a35;border:1px solid #bddcd1;border-radius:16px;box-shadow:0 12px 40px #102f3440;overflow:auto}
+.rs .rs-actions[open]{display:grid;gap:6px}
+.rs .rs-actions::backdrop{background:#112e3426}
+.rs .rs-actions header{display:flex;align-items:center;justify-content:space-between;height:auto;padding:0 0 6px}
+.rs .rs-actions label{display:flex;align-items:center;gap:10px;min-height:36px;margin:0;cursor:pointer}
+.rs .rs-actions label:hover{background:#edfaf6}
+.rs .rs-actions input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:#087965}
+.rs .rs-actions b{border-top:1px solid #cee2dc;padding-top:10px}
+.rs .rs-actions small{color:#4b6560}
+.rs .rs-actions button,.rs .rs-exact button{min-height:38px;justify-content:flex-start;background:#edf8f4;color:#075d4a}
+.rs .rs-actions button:hover,.rs .rs-exact button:hover{background:#d3f0e5}
+.rs .rs-actions button[data-a=del]{background:#fff1f0;color:#92221c}
+.rs .rs-hud .rs-layer-toggle span{display:inline;min-width:0;color:#006953;font-weight:700}
+.rs .rs-paper.rs-no-cables :is(.rs-net-cable,.rs-net-bend),.rs .rs-paper.rs-no-devices :is(.rs-net-node,.rs-net-entry){display:none}
+.rs .rs-exact{display:grid;gap:6px;padding:8px;background:#eff8f5;border-radius:10px;margin-bottom:8px}
+@media(max-width:900px){.rs .rs-exact{display:flex;align-items:center;margin:0;flex:none}.rs .rs-exact label{min-width:100px}.rs .rs-exact input{max-width:95px}.rs .rs-exact button{flex:none}.rs .rs-actions label{min-height:42px}}
