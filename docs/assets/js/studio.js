@@ -85,12 +85,12 @@ L.mount=function(host,opts){
  <label><input type="checkbox" data-layer="sockets" checked> Розетки</label>
  <p>Выберите метку RJ-45 и нажмите «Подключить к сети».</p></details>${btn("defaults","Стены квартиры","pen")}<h3>Добавить комнату</h3>${palette}<hr>${btn("demo","Открыть пример","logo")}</div>
  <div class="rs-net-panel"><h3>Устройства</h3>${["router","switch","ap","jack","pc","tv"].map(k=>btn(k,networkTools[k])).join("")}
- <hr>${btn("coverage","Покрытие","coverage")}<p>Выберите устройство и нажмите на план. Потяните за значок, чтобы переместить его.</p>
+ <hr>${btn("recommend","Где поставить Wi-Fi","coverage")+btn("coverage","Покрытие","coverage")}<p>Выберите устройство и нажмите на план. Потяните за значок, чтобы переместить его.</p>
  <p>«Проверка» оставит на карте только узлы с кабелем до ввода, доступными портами и подтверждённым питанием. Без проверки видны все узлы.</p>
  <p>Выберите устройство и нажмите «Проложить кабель». Поставьте точки поворота от источника к устройству.</p></div></aside>
  <div class="rs-work"><img class="rs-trace" hidden alt=""><svg class="rs-paper" aria-label="Планировка"></svg><div class="rs-guide"></div><div class="rs-empty"><b>Первая комната</b><div>${btn("first","Гостиная","new","rs-main")+btn("draw","Нарисовать","draw")}</div>${btn("trace","По изображению","load")+btn("templates","Готовые планировки","templates")}</div><div class="rs-hud">${btn("layers","Слои","", "rs-layer-toggle")}${btn("out","Уменьшить","minus","",true)}<span></span>${btn("in","Увеличить","new","",true)+btn("fit","Вместить план","fit","",true)}</div>
  <div class="rs-dock rs-pen-dock">${btn("angle","90°","")+btn("prev","Назад","undo")+btn("endwall","Готово","","rs-main")+btn("cancelwall","Отмена","close")}</div>
- <div class="rs-dock rs-room-dock">${btn("types","Добавить","new","rs-mobile")+Object.entries(tools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-net-dock">${btn("verified","Проверка","net")}${Object.entries(networkTools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-route-dock"><b></b>${btn("orth","Прямая","")}${btn("backpoint","Шаг назад","undo")+btn("finish","Готово","","rs-main")+btn("abort","Отмена","close")}</div><div class="rs-msg" role="status"></div></div>
+ <div class="rs-dock rs-room-dock">${btn("types","Добавить","new","rs-mobile")+Object.entries(tools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-net-dock">${btn("recommend","Подбор мест","coverage")+btn("verified","Проверка","net")}${Object.entries(networkTools).map(([k,n])=>btn(k,n)).join("")}</div><div class="rs-dock rs-route-dock"><b></b>${btn("orth","Прямая","")}${btn("backpoint","Шаг назад","undo")+btn("finish","Готово","","rs-main")+btn("abort","Отмена","close")}</div><div class="rs-msg" role="status"></div></div>
  <aside class="rs-edit"></aside></div>
  <dialog class="rs-actions" aria-label="Действия на плане"></dialog>
  <dialog class="rs-gallery" aria-label="Готовые планировки"><div class="rs-ghead"><div><b>Готовые планировки</b><p>Выберите квартиру, затем откройте её для редактирования.</p></div>${btn("dismiss","Закрыть","close","",true)}</div>
@@ -557,9 +557,40 @@ L.mount=function(host,opts){
  for(const a of ["x","y"])view[a]=p[a]-(p[a]-view[a])*view.k/k;
  view.k=k;render();
  }
+ let advice=null;
+ function recommend(){
+  advice=V.placement(s,opts,device);
+  const {plan,current,target,move,add,reason,band,thr,tried}=advice;
+  const stats=a=>`<strong>${f(a.K)} %</strong> площади · минимум ${f(a.low)} дБм`;
+  const pin=([x,y],color)=>`<circle cx="${x}" cy="${y}" r=".21" stroke="white" stroke-width=".08" fill="${color}"/>`;
+  function card(a,key,title){
+   if(!a)return "";
+   const map=`<svg viewBox="-.35 -.35 ${plan.W+.7} ${plan.H+.7}" aria-label="Зелёный маркер — новое место">
+    ${plan.rooms.flatMap(([, ,boxes])=>boxes.map(([x,y,u,v])=>`<rect x="${x}" y="${y}" width="${u-x}" height="${v-y}" fill="#f3f7f5" stroke="#92aaa1" stroke-width=".04"/>`)).join("")}
+    ${plan.walls.filter(w=>w[4]!=="O").map(([x,y,u,v])=>line(x,y,u,v,'stroke="#465a64" stroke-width=".07"')).join("")}
+    ${target?pin(target.at,"#64748b"):""}${pin(a.at,"#00825f")}</svg>`;
+   return `<section><b>${title}</b>${map}<div>${esc(a.name)} · ${f(a.at[0])} м вправо, ${f(a.at[1])} м вниз от левого верхнего угла плана</div>
+    <div>${stats(a)}</div>${btn(key,a.move?"Перенести":"Добавить на план","")}</section>`;
+  }
+  menu("Где поставить Wi-Fi",`<div class="rs-suggestions">
+    <div>${band} ГГц · порог ${thr} дБм · мест в поиске — ${tried}</div>
+    ${current?`<p>Сейчас · ${stats(current)}. Самая слабая точка — ${esc(current.room)}. До лучшего узла «${esc(reason.name)}» ${f(reason.d)} м. Потери на расстоянии ${f(reason.fspl)} дБ, на преградах ${f(reason.L)} дБ (${reason.walls.length} шт.).</p>`:"<p>На этом диапазоне нет передатчиков. Подберём первое место.</p>"}
+    ${move||add?`<small>Зелёный — предложение${target?", серый — исходное место выбранного узла":""}.</small>`:"<p>Улучшения среди доступных вариантов не найдено.</p>"}
+    ${card(move,"acceptMove","Перенести "+esc(target?.name||""))}
+    ${card(add,"acceptAdd",add?.type==="router"?"Поставить роутер":"Добавить точку доступа")}
+    <small>Прогноз по всем размещённым узлам. Применение выключит «Проверку». Для нового узла взята типовая мощность. Проверьте питание, порты и кабели после изменения. ${band==="6"?"На 6 ГГц сначала добавьте совместимую модель вручную.":""}</small>
+   </div>${btn("dismissActions","Оставить как есть","")}`);
+ }
  function act(a){
  if(popup.open){popup.close();popup.replaceChildren()}
  if(a==="dismissActions")return;
+ if(a==="recommend"){recommend();return}
+ if(a==="acceptMove"||a==="acceptAdd"){
+  const next=advice.apply(a==="acceptMove"?advice.move:advice.add);
+  device=a==="acceptMove"?advice.target.id:next.network.at(-1).id;
+  advice=null;visible.devices=true;coverage=true;commit(next);
+  tell("Проверьте трассу и питание. Для возврата нажмите «Отменить».");return;
+ }
  if(a==="layers"){if(routing)throw Error("Сначала завершите трассу.");layersMenu();return}
  if(a==="route"&&device)visible.cables=true;
  if(net&&["router","switch","ap","jack","pc","tv"].includes(a))visible.devices=true;

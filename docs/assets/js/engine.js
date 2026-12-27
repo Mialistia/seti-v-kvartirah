@@ -519,15 +519,15 @@
         const k=Ps.findIndex(p=>p[j]===P[j]),nd=nodeParams(radios?.[k]||{std:6},2,band);
         return {signal:pts[j][2],tcp:Math.round(ETA*rphy1(P[j],rateTable(nd.phy,nd.nss_c,nd.w)))};
       }
-      return { sample,g, E: e, thr: P_THR, step: STEP, pts, K: n ? c / n * 100 : 0, Kliv: g.livIdx.length ? cl / g.livIdx.length * 100 : 0, rooms };
+      return { sample,g, field:(ap,radio)=>rssi(g,ap,band,Math.min(EIRP_MAX[band],radio?.E??e)), E: e, thr: P_THR, step: STEP, pts, K: n ? c / n * 100 : 0, Kliv: g.livIdx.length ? cl / g.livIdx.length * 100 : 0, rooms };
     }
-    function why(g, ap, pt, E) {   // разбор уровня в точке pt от узла ap: расстояние, потери на расстоянии (4.2), стены на пути — как в wallLoss
-      const e = isNone(E) ? EIRP_DEF["5"] : +E, d = Math.hypot(pt[0] - ap[0], pt[1] - ap[1]), fs = fspl(d, BANDS["5"]), walls = [];
+    function why(g, ap, pt, E, band="5") {   // разбор уровня в точке pt от узла ap: расстояние, потери на расстоянии (4.2), стены на пути — как в wallLoss
+      const e = isNone(E) ? EIRP_DEF[band] : Math.min(EIRP_MAX[band],+E), d = Math.hypot(pt[0] - ap[0], pt[1] - ap[1]), fs = fspl(d, BANDS[band]), walls = [];
       for (const [wi,[x1, y1, x2, y2, t]] of g.walls.entries()) {
         if (t === "O") continue;
         const s3 = Math.sign((x2 - x1) * (ap[1] - y1) - (y2 - y1) * (ap[0] - x1));
         const s1 = Math.sign((pt[0] - ap[0]) * (y1 - ap[1]) - (pt[1] - ap[1]) * (x1 - ap[0])), s2 = Math.sign((pt[0] - ap[0]) * (y2 - ap[1]) - (pt[1] - ap[1]) * (x2 - ap[0]));
-        if (s1 !== s2 && s3 !== Math.sign((x2 - x1) * (pt[1] - y1) - (y2 - y1) * (pt[0] - x1))) walls.push({ t, L: g.WT[t][BI["5"]]*factor(g,wi,pt[0]-ap[0],pt[1]-ap[1]), w: [x1, y1, x2, y2] });
+        if (s1 !== s2 && s3 !== Math.sign((x2 - x1) * (pt[1] - y1) - (y2 - y1) * (pt[0] - x1))) walls.push({ t, L: g.WT[t][BI[band]]*factor(g,wi,pt[0]-ap[0],pt[1]-ap[1]), w: [x1, y1, x2, y2] });
       }
       const L = walls.reduce((s, w) => s + w.L, 0);
       return { ap, pt, d, E: e, fspl: fs, walls, L, P: e - fs - L, thr: P_THR };

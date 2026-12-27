@@ -95,3 +95,32 @@ test("Занятая RJ-45, удаление линии и недопустим�
  assert.equal(s.network[3].uplink,null);
  assert.equal(N.lengthM(s,s.network[3]),null);
 });
+
+test("Поиск по сетке не меняет план, после применения совпадает с картой",()=>{
+ const s=example(),opts={eng,plans};
+ s.network=s.network.slice(0,1);s.network[0].radio=-3;
+ const saved=JSON.stringify(s);
+ const a=RoomNetView.placement(s,opts);
+ assert.equal(JSON.stringify(s),saved);
+ assert.ok(a.move&&a.add);
+ assert.ok(a.reason.d>0&&a.reason.L>=0);
+ for(const choice of [a.move,a.add]){
+  const n=a.apply(choice);
+  assert.ok(choice.K>=a.current.K);
+  const after=RoomNetView.placement(n,opts);
+  assert.equal(after.current.K,choice.K);
+  assert.equal(after.current.low,choice.low);
+ }
+ assert.equal(JSON.stringify(s),saved);
+});
+test("Первая установка, выбор точки доступа и диапазон объяснения",()=>{
+ const s=example(),opts={eng,plans};
+ const empty={...s,network:[]},first=RoomNetView.placement(empty,opts);
+ assert.equal(first.current,null);
+ assert.equal(first.apply(first.add).network[0].type,"router");
+ s.band="2,4";
+ const a=RoomNetView.placement(s,opts,s.network[2].id);
+ assert.equal(a.target.type,"ap");
+ assert.ok(Math.abs(a.current.low-a.reason.P)<.01);
+ assert.throws(()=>RoomNetView.placement({...empty,band:"6"},opts),/модель/);
+});
