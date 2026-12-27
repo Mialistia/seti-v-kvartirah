@@ -3,6 +3,9 @@
   "use strict";
 
   const types = {
+    jack:["Розетка RJ-45","M3 3h18v18H3zM6 8h12v6h-3v3H9v-3H6zM9 8v3m3-3v3m3-3v3"],
+    pc:["Компьютер","M2 4h20v13H2zM12 17v4M7 21h10"],
+    tv:["Телевизор","M2 5h20v13H2zM8 18l-3 3m11-3 3 3M5 8h4"],
     router: ["Роутер", "M3 16h18v5H3zM6 16V9m12 7V9m-9 9.5h.01m3 0h.01M8 6a6 6 0 0 1 8 0m-6 2a3 3 0 0 1 4 0"],
     ap: ["Точка доступа", "M3 9a13 13 0 0 1 18 0M6 12.5a8.6 8.6 0 0 1 12 0m-9 3.2a4.3 4.3 0 0 1 6 0m-3 3h.01"],
     switch: ["Коммутатор", "M3 6h18v12H3zM6.5 10h2.5v3h-2.5zm4.25 0h2.5v3h-2.5zM15 10h2.5v3H15z"]
@@ -114,7 +117,7 @@
     if (!eng?.preview) throw Error("Карта покрытия недоступна.");
     const ready=s.connectedOnly?root.RoomNetwork.audit(s.network).ready:null;
     const band=s.band||"5";
-    const nodes=(s.network||[]).filter(d=>(!ready||ready.has(d.id))&&(root.Engineering?root.Engineering.source(d,band):d.type!=="switch"));
+    const nodes=(s.network||[]).filter(d=>(!ready||ready.has(d.id))&&(root.Engineering?root.Engineering.source(d,band):["router","ap"].includes(d.type)));
     const radios=nodes.map(d=>root.Engineering?.source(d,band));
     const points=nodes
       .map(d => root.RoomNetwork.point(s, d)).filter(Boolean);
@@ -154,15 +157,15 @@
   function uplinkOptions(list, d) {
     const current = d.uplink || "", blocked = new Set([d.id]);
     for (const id of blocked) for (const item of list) if (item.uplink === id) blocked.add(item.id);
-    return option("", "Без подключения", current) + option("entry", "Ввод провайдера", current) +
-      list.filter(item => !blocked.has(item.id)).map(item => option(item.id, name(item), current)).join("");
+    return option("", "Без подключения", current) + (root.RoomNetwork.wired(d)?"":option("entry", "Ввод провайдера", current)) +
+      list.filter(item => !blocked.has(item.id)&&root.RoomNetwork.accepts(d,item)&&!(item.type==="jack"&&list.some(n=>n.id!==d.id&&n.uplink===item.id))).map(item => option(item.id, name(item), current)).join("");
   }
 
   function routePanel(s, d) {
     if (!d.uplink) return "";
     const length = root.RoomNetwork.lengthM(s, d), routed = length !== null;
     return `<div class="rs-net-route"><small>${routed ? `Длина кабеля · ${formatLength.format(length)} м` : "Кабель не проложен"}</small>
-      <button type="button" data-a="route">${routed ? "Изменить трассу" : "Проложить кабель"}</button>
+      <button type="button" data-a="route">${routed ? "Изменить трассу" : root.RoomNetwork.client(d)?"Проложить патч-корд":"Проложить кабель"}</button>
       ${routed ? '<button type="button" class="rs-red" data-a="unroute">Удалить трассу</button>' : ""}</div>`;
   }
 
@@ -173,11 +176,11 @@
       const room = s.rooms.find(r => r.id === d.roomId);
       return `<h3 class="rs-net-heading">${icon(d.type)}<span>${types[d.type][0]}${room ? `<small>${esc(room.name)}</small>` : ""}</span><button type="button" class="rs-net-clear" data-a="none" title="Снять выделение" aria-label="Снять выделение">×</button></h3>
         ${routePanel(s, d)}${root.Engineering?.panel(s,d)||""}
-        <label>Питание<select data-net-field="powered"><option value="0">Не проверено</option><option value="1" ${d.powered?"selected":""}>Подтверждено</option></select></label>
+        ${d.type==="jack"?"":`<label>Питание<select data-net-field="powered"><option value="0">Не проверено</option><option value="1" ${d.powered?"selected":""}>Подтверждено</option></select></label>`}
         <label>Название<input data-net-field="name" maxlength="40" value="${esc(name(d))}"></label>
         <label>Подключение (uplink)<select data-net-field="uplink">${uplinkOptions(list, d)}</select></label>
-        <div class="rs-row rs-net-numbers"><label>Порты<input data-net-field="ports" ${d.model&&root.Engineering?.models.get(d.model)?.type!=="Mesh-система"?"readonly":""} type="number" min="1" max="64" step="1" value="${esc(d.ports)}"></label>
-        <label>PoE, Вт<input data-net-field="poe" ${d.model?"readonly":""} type="number" min="0" max="1000" step="any" value="${esc(d.poe)}"></label></div>
+        ${root.RoomNetwork.wired(d)?"":`<div class="rs-row rs-net-numbers"><label>Порты<input data-net-field="ports" ${d.model&&root.Engineering?.models.get(d.model)?.type!=="Mesh-система"?"readonly":""} type="number" min="1" max="64" step="1" value="${esc(d.ports)}"></label>
+        <label>PoE, Вт<input data-net-field="poe" ${d.model?"readonly":""} type="number" min="0" max="1000" step="any" value="${esc(d.poe)}"></label></div>`}
         <button type="button" class="rs-red rs-net-remove" data-a="del">Удалить устройство</button>${coverage ? legend(s) : ""}${warnings}`;
     }
     const rows = list.map(item => `<button type="button" data-device-pick="${esc(item.id)}">${icon(item.type)}<span>${esc(name(item))}<small>${esc(root.Engineering?.models.get(item.model)?.name||types[item.type][0])}</small></span></button>`).join("");

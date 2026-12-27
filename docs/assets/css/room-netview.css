@@ -76,3 +76,8 @@
 @media print {
   .rs-net-heat,.rs-net-legend { print-color-adjust:exact; }
 }
+
+.rs-net-jack{--rs-net-color:#14618b}
+.rs-net-pc,.rs-net-tv{--rs-net-color:#8b4c18}
+.rs .rs-net-dock button{flex:none}
+.rs .rs-paper [data-jack]{cursor:pointer}

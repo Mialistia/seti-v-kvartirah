@@ -253,3 +253,7 @@ body .gl-tip a {color:#b4f4df}
 #all-equipment label{display:grid;gap:4px;font-size:15px;max-width:100%}
 #all-equipment :is(input,select){border:1px solid var(--nw-line);background:var(--nw-sheet);color:inherit;border-radius:8px;min-height:40px;padding:6px;max-width:100%}
 .md-typeset table tr[hidden]{display:none!important}
+
+.pj-drawing label,.pj-drawing small{display:block;margin:10px 0}
+.pj-drawing input[type=checkbox]{appearance:auto;accent-color:#086958;width:17px;height:17px;vertical-align:middle}
+@media print{body>.wifi-drawing svg.nc-plan{width:100%!important;height:auto!important;max-height:80vh!important;max-width:100%!important;min-width:0!important;break-inside:avoid}}

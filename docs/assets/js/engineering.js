@@ -16,7 +16,7 @@ function init(items){
 init([]);
 const fields={
  reserve:["Запас, %",10,100],rise:["Подъёмы на линию, м",0,100],cable:["Кабель, ₽/м",35],
- plug:["Коннектор, ₽/шт.",25],sockets:["Розетки, шт.",0,128],socket:["Розетка, ₽/шт.",350],
+ plug:["Коннектор, ₽/шт.",25],patch:["Патч-корд, ₽/шт.",250],sockets:["Розетки, всего не менее, шт.",0,128],socket:["Розетка, ₽/шт.",350],
  ductM:["Канал, м",0,10000],duct:["Канал, ₽/м",60],work:["Монтаж, ₽/линия",500],injector:["TL-POE160S, ₽/шт.",2641]
 };
 const esc=v=>String(v??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
@@ -45,7 +45,7 @@ function clean(d){
 }
 function source(d,band){
  const m=models.get(d.model);
- if(d.type==="switch"||!(m?.bands||["2,4","5"]).includes(band))return null;
+ if(!["router","ap"].includes(d.type)||!(m?.bands||["2,4","5"]).includes(band))return null;
  return {E:d.radio??m?.eirp?.[band]??null,std:m?.std||6,ch:m?.ch||80,nss:m?.nss||2};
 }
 function poeIssues(network){
@@ -63,9 +63,17 @@ function poeIssues(network){
 function quote(network,settings,tariff=0,radio=null){
  const r=rates(settings),rows=[],issues=[],missing=[],groups=new Map();
  const add=(name,qty,price)=>{if(qty)rows.push([name,qty,price,round(qty*price)])};
- const links=network.filter(d=>d.uplink),done=links.filter(d=>Number.isFinite(d.cableM));
+ const patch=d=>["pc","tv"].includes(d.type);
+ const wired=network.filter(d=>d.type==="jack"),cords=network.filter(d=>patch(d)&&d.uplink);
+ const links=network.filter(d=>d.uplink&&!patch(d)),done=links.filter(d=>Number.isFinite(d.cableM));
  for(const d of network){
   const m=models.get(d.model),price=d.cost??m?.price;
+  if(d.type==="jack"||patch(d)){
+   if(!d.uplink)missing.push(d.name+(patch(d)?" — выберите свободную RJ-45.":" — выберите роутер или коммутатор."));
+   else if(!Number.isFinite(d.cableM))missing.push(d.name+" — проложите "+(patch(d)?"патч-корд от розетки.":"кабель до розетки."));
+   if(patch(d)&&!d.powered)issues.push(d.name+" — проверьте питание.");
+   continue;
+  }
   if(price==null)missing.push(d.name+" — укажите цену или выберите модель.");
   else{
    const key=JSON.stringify([d.model||d.id,price]);
@@ -84,9 +92,13 @@ function quote(network,settings,tariff=0,radio=null){
  const metres=Math.ceil((length+done.length*r.rise)*(1+r.reserve/100));
  add("TP-Link TL-POE160S",network.filter(d=>d.feed==="inject").length,r.injector);
  add("Кабель с запасом, м",metres,r.cable);
- const sockets=Math.min(links.length*2,r.sockets);
+ const fixed=wired.filter(d=>d.uplink).length;
+ const ends=2*links.length-fixed;
+ const extra=Math.min(ends,Math.max(0,r.sockets-wired.length));
+ const sockets=wired.length+extra;
  if(r.sockets>sockets)issues.push("Число розеток ограничено количеством концов линий.");
- add("Коннекторы",2*links.length-sockets,r.plug);add("Розетки",sockets,r.socket);
+ add("Коннекторы",ends-extra,r.plug);add("Розетки",sockets,r.socket);
+ for(const d of cords)add("Патч-корд · "+d.name+(Number.isFinite(d.cableM)?" (по плану "+round(d.cableM)+" м)":" (уточнить длину)"),1,r.patch);
  add("Кабель-канал, м",r.ductM,r.duct);add("Монтаж линий",links.length,r.work);
  for(const room of radio?.rooms||[])if(room.P<radio.thr)issues.push(room.room+" — минимум "+room.P+" дБм. Перенесите узел ближе к этой зоне или поставьте дополнительную точку и повторите замер.");
  return {rows,issues:[...new Set([...missing,...issues,...poeIssues(network).values()])],partial:!!missing.length,total:round(rows.reduce((a,t)=>a+t[3],0)),metres};
@@ -97,14 +109,14 @@ function panel(s,d){
  const m=models.get(d?.model);
  const opts=d?[...models].filter(([,v])=>v.kinds.includes(d.type)).sort((a,b)=>a[1].name.localeCompare(b[1].name)):[];
  return `<div class="eng-panel">
- ${d?`<label>Модель<select data-net-field="model"><option value="">Своё устройство</option>${opts.map(([id,v])=>`<option value="${id}" ${d.model===id?"selected":""}>${esc(v.name)} · ${money(v.price)}</option>`).join("")}</select></label>
+ ${d?.type==="jack"?"<small>Один порт для ПК или ТВ. Розетка включена в смету. Отдельное питание не требуется.</small>":d&&["pc","tv"].includes(d.type)?"<small>Подключите к свободной RJ-45 и проложите патч-корд. Стоимость самого устройства не учитывается.</small>":d?`<label>Модель<select data-net-field="model"><option value="">Своё устройство</option>${opts.map(([id,v])=>`<option value="${id}" ${d.model===id?"selected":""}>${esc(v.name)} · ${money(v.price)}</option>`).join("")}</select></label>
  ${opts.length>5?'<input type="search" data-find-model placeholder="Фильтр по модели" aria-label="Фильтр по модели">':""}
  ${m?`<small>${m.wan?"WAN "+m.wan+" Мбит/с · ":""}${m.bands.join(" / ")}${m.bands.length?" ГГц":""}${m.watts?" · PoE+ "+m.watts+" Вт":""}${m.u>1?" · уточните порты узла · цена комплекта за "+m.u+" узла":""}</small>`:""}
  ${input('net-field="cost"',"Цена, ₽ · 0 если уже есть",d.cost??m?.price??"",'min="0"')}
  ${d.type==="ap"?`<label>Источник питания<select data-net-field="feed"><option value="">Адаптер</option><option value="poe" ${d.feed==="poe"?"selected":""}>PoE от устройства</option><option value="inject" ${d.feed==="inject"?"selected":""}>Инжектор TL-POE160S</option></select></label>`:""}
  ${d.type!=="switch"?input('net-field="radio"',"ЭИИМ, дБм · все диапазоны",d.radio??"",'placeholder="По модели или И4"'):""}`:""}
  <details><summary>Смета ${q.partial?"от ":""}${money(q.total)} · ${q.metres} м</summary>
- <p>Примерные расценки. Один конец линии — коннектор или розетка. Уточните цены перед покупкой.</p>
+ <p>Примерные расценки. RJ-45 считаются автоматически. Ручное количество задаёт минимум. Цена патч-корда указана за штуку. Уточните цены перед покупкой.</p>
  ${Object.entries(fields).map(([k,[label]])=>input('rate="'+k+'"',label,r[k],'min="0"')).join("")}
  ${q.rows.map(row=>`<p>${esc(row[0])} × ${row[1]} · ${money(row[3])}</p>`).join("")}
  ${q.issues.map(t=>`<p>${esc(t)}</p>`).join("")}</details></div>`;
@@ -112,7 +124,7 @@ function panel(s,d){
 function report(R){
  const p=R.input.plan,q=quote(p.network,p.draft?.rates,R.input.tariff,R.manualRadio);
  const issues=[...new Set([...q.issues,...(p.issues||[])])];
- if(p.draft?.network)for(const d of p.network)if(d.type!=="switch"&&!source(d,p.draft.band||"5"))issues.push(d.name+" — выбранный диапазон недоступен. Переключите карту или замените устройство.");
+ if(p.draft?.network)for(const d of p.network)if(["router","ap"].includes(d.type)&&!source(d,p.draft.band||"5"))issues.push(d.name+" — выбранный диапазон недоступен. Переключите карту или замените устройство.");
  if(!R.manualRadio)issues.push("Нет передатчиков для выбранного диапазона. Проверьте модель, подключение и питание.");
  return `<h3>Смета моей сети · ${q.partial?"от ":""}${money(q.total)}</h3>
  <p>Расценки можно изменить в редакторе в разделе «Сеть». Включены только указанные материалы и работы. ${q.partial?"Смета неполная.":""}</p>

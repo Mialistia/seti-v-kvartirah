@@ -130,12 +130,21 @@ function mount(el,form,api){
  function result(out){
   const box=document.createElement("div");box.className="pj pj-tools";
   box.innerHTML=`<div><button type="button" data-slot="0">Записать А</button><button type="button" data-slot="1">Записать Б</button><button type="button" data-report>Отчёт · печать / PDF</button></div>
+    <details class="pj-drawing"><summary>Скачать чертёж</summary>
+    <label><input type="checkbox" data-map checked> Показать покрытие, если оно рассчитано</label>
+    <div><button type="button" data-drawing="svg">SVG</button> <button type="button" data-drawing="png">PNG</button> <button type="button" data-drawing="pdf">Только план · PDF</button></div>
+    <small>Текущий вариант без исходной фотографии. Для PDF выберите «Сохранить как PDF» в окне печати.</small></details>
     <div class="pj-compare" role="status"></div><small>Печатается вариант на плане. В диалоге печати выберите «Сохранить как PDF».</small>`;
   const output=box.querySelector(".pj-compare");compare(output);
-  box.onclick=e=>{
+  box.onclick=async e=>{
    const b=e.target.closest("button");if(!b)return;
    try{
     const data=api.current();
+    if(b.dataset.drawing){
+     const svg=out.querySelector(".nc-pv-out .nc-planbox svg");
+     await root.PlanDrawing.save(svg,b.dataset.drawing,box.querySelector("[data-map]").checked,names());
+     return;
+    }
     if(b.hasAttribute("data-report"))return printReport(data);
     const i=+b.dataset.slot;
     const temp=document.createElement("template");temp.innerHTML=data.view;

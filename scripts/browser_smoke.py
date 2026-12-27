@@ -42,7 +42,16 @@ window.addEventListener("load", async () => {
   assert(pick('.flow-result') && pick('.flow-card') && !pick('#nc-json').hidden,'example');
   pick('[data-slot="0"]').click();pick('[data-slot="1"]').click();
   assert(pick('.pj-compare table')&&document.querySelectorAll('.eng-maps svg').length===2,'compared');
+  document.body.dataset.stage="drawing";
+  const picture=PlanDrawing.snapshot(pick('.nc-pv-out .nc-planbox svg'));
+  assert(picture.getAttribute("width")&&PlanDrawing.vector(picture).size>500,"vector");
+  const png=await PlanDrawing.raster(picture);
+  assert(png.type==="image/png"&&png.size>1000,"raster");
   const nativePrint=window.print;
+  let planPrinted=false;
+  window.print=()=>{planPrinted=!!pick('.wifi-drawing svg');window.dispatchEvent(new Event('afterprint'))};
+  pick('[data-drawing="pdf"]').click();
+  assert(planPrinted&&!pick('.wifi-drawing'),'printplan');
   let printed=false;
   window.print=()=>{printed=!!pick('.wifi-report svg')&&!!pick('.wifi-report table');window.dispatchEvent(new Event('afterprint'))};
   pick('[data-report]').click(); window.print=nativePrint;
@@ -156,6 +165,15 @@ window.addEventListener("load", async () => {
   bendTarget.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:bounds.left+15,clientY:bounds.top+15,button:0}));
   studio('finish');
   assert(pick('.rs-net-cable polyline') && pick('[data-bend]'),'manualcable');
+  document.body.dataset.stage="wired";
+  for(const [kind,id] of [["jack",2],["pc",1]]){
+    studio(kind);
+    const target=pick('.rs-paper [data-r="'+id+'"] rect'),b=target.getBoundingClientRect();
+    target.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:b.left+b.width*.2,clientY:b.top+b.height*.25,button:0}));
+    assert(pick('.rs [data-net-field=uplink]').value===(kind==="pc"?"D4":"D2"),"autolink");
+    studio('route');studio('finish');
+  }
+  assert(pick('.rs-net-jack')&&pick('.rs-net-pc')&&pick('.eng-panel').textContent.includes('Патч-корд'),'patch');
   studio('verified');studio('verified');
   studio('coverage');assert(pick('.rs-net-heat path'),'heat');
   assert(pick('.rs').scrollWidth<=innerWidth+1,'netoverflow');
