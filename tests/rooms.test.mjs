@@ -41,7 +41,7 @@ test("Г-образный план передаётся в расчёт в ре�
  assert.match(NetPlan.planSvg(result,result.rec.opt),/#304056/);
  s.rooms[2].y+=5;assert.throws(()=>M.toPlan(s,{eng,plans}),/Соедините/);
 });
-test("Управление через события — создание, перетаскивание, отмена, JSON, расчёт",()=>{
+test("Управление через события — создание, перетаскивание, отмена, JSON, расчёт",async()=>{
  const make=()=>{
   const children={};return {dataset:{},events:{},style:{},clientWidth:900,clientHeight:660,classList:{toggle(){},remove(){}},
   getBoundingClientRect:()=>({left:0,top:0}),focus(){},setPointerCapture(){},getAttribute(k){return this[k]},removeAttribute(k){delete this[k]},setAttribute(){},addEventListener(k,f){this.events[k]=f},
@@ -58,6 +58,17 @@ test("Управление через события — создание, пе�
  const paper=d.querySelector(".rs-paper");
  host.querySelector('[data-studio-open]').onclick();assert(d.open);assert.match(paper.innerHTML,/Гостиная/);
  click("blank");assert.equal(saved.rooms.length,0);
+ const input=d.querySelector("input[type=file]");
+ const old={room_studio:1,...M.empty(),rooms:[{...M.room("living",1,0,0,400,400),
+  lines:[{p:[0,200,400,200],door:200},{p:[200,0,200,200]}]}]};
+ input.files=[{size:512,text:async()=>JSON.stringify(old)}];
+ await input.onchange();
+ assert.equal(saved.rooms[0].lines.length,2);
+ assert.match(d.querySelector(".rs-msg").textContent,/пересекает дверь/);
+ click("apply");assert.equal(run,0);
+ input.files=[{size:12,text:async()=>"broken"}];
+ await input.onchange();assert.equal(saved.rooms[0].lines.length,2);
+ click("undo");assert.equal(saved.rooms.length,0);
  const photo={iw:800,ih:400,w:800,x:0,y:0,src:"data:image/jpeg;base64,/9j/2Q==",opacity:65};
  let shift=false;
  ctx.PlanTrace={...PlanTrace,open:(s,apply)=>apply(photo,shift)};
@@ -108,6 +119,11 @@ test("Управление через события — создание, пе�
  click("undo");click(null,null,{devicePick:"D2"});
  const copy=JSON.stringify(saved);
  edit("uplink","D3");assert.equal(JSON.stringify(saved),copy);
+ let warning="";
+ ctx.confirm=message=>{warning=message;return false};
+ click(null,null,{devicePick:"D1"});click("del");
+ assert.match(warning,/трассы \(1\)/);assert.equal(JSON.stringify(saved),copy);
+ ctx.confirm=()=>true;
  click("coverage");assert.match(paper.innerHTML,/rs-net-heat/);
  const heat=paper.innerHTML.match(/rs-net-heat.*?<\/g>/)[0];
  move("[data-device]",{device:"D3"},35,-35,500,450);
@@ -123,7 +139,10 @@ test("Управление через события — создание, пе�
  assert.match(NetCalcUI.render(result),/Кабель по вашей трассе/);
  assert.match(NetCalcUI.render(result),/nc-result-devices/);
  assert(result.manualRadio.K>0);assert.match(NetCalcUI.render(result),/Шкаф 1/);
- host.querySelector("[data-blank]").onclick();click("undo");assert.equal(JSON.stringify(saved),copy);
+ host.querySelector("[data-blank]").onclick();d.events.close();
+ assert.match(host.querySelector("p").textContent,/Черновик изменён/);
+ click("undo");assert.equal(JSON.stringify(saved),copy);d.events.close();
+ assert.doesNotMatch(host.querySelector("p").textContent,/Черновик изменён/);
  click("rooms");click("net");assert.match(paper.innerHTML,/data-device="D3"/);
 });
 test("Варианты К1–К5 сохраняют классы и площади после экспорта и расчёта",()=>{

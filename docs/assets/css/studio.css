@@ -190,7 +190,10 @@ dialog.rs {padding:0;margin:0;border:0;position:fixed;inset:0;width:100%;height:
 .rs .rs-dock button[data-a=angle]{color:#075b4c;background:#d3f0e5;min-width:76px}
 .rs .rs-dock button[data-a=endwall]{background:#087461;color:white}
 .rs .rs-dock button[data-a=endwall]:disabled{opacity:.5}
-.rs .rs-room-dock{overflow-x:auto;max-width:98%}
+.rs .rs-room-dock{overflow-x:auto;max-width:98%;justify-content:flex-start;justify-content:safe center}
+@media(max-width:760px){
+ .rs .rs-dock button{flex:1 0 auto;min-width:48px;min-height:44px;padding-inline:5px}
+}
 .rs .rs-edit>button{margin:4px 0}
 .rs .rs-edit select{max-width:100%}
 .rs.rs-drawing .rs-guide {color:#065947;background:#ebfff8}
@@ -315,3 +318,15 @@ dialog.rs {padding:0;margin:0;border:0;position:fixed;inset:0;width:100%;height:
 
 .rs .rs-hud [data-a=lesson]{color:#075b50;background:#e5f5ee}
 @media(max-width:440px){.rs .rs-hud{gap:0;right:4px}.rs .rs-hud button{padding-inline:5px}}
+
+.rs .rs-follow{display:flex;align-items:flex-start;gap:6px;margin:12px 0 4px;line-height:1.35;font-size:13px}
+.rs .rs-follow input{flex:none;width:17px;height:17px;margin:0}
+.rs .rs-cut .rs-row{flex-wrap:wrap}
+.rs .rs-cut .rs-row button{flex:1 1 auto;font-size:12px}
+
+@media(max-width:740px){
+ .rs .rs-edit .rs-cut{display:flex;align-items:center;gap:8px;flex:none;padding:0}
+ .rs .rs-edit .rs-cut small{display:none}
+ .rs .rs-edit .rs-cut label{width:205px}
+ .rs .rs-edit .rs-cut .rs-row{flex-wrap:nowrap}
+}

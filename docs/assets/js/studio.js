@@ -61,11 +61,15 @@ L.mount=function(host,opts){
  let routing=null,rightAngles=false;
  const F=root.Furnish;
  let object=null,placing="",showObjects=true,showSockets=true;
+ let follow=true;
  let net=false,device="",coverage=false,chosen="К3",mirror=false;
  let previous,active=null,s=M.demo(),saved=true,sel=1,opening=0,wall="",mode="select",undo=[],redo=[],drag=null,view,timer;
  try{const item=localStorage.getItem(storage);if(item)s=M.validate(JSON.parse(item))}catch{saved=false}
  const note=()=>{reset.hidden=!active;details.hidden=!!active;
- host.querySelector("p").textContent=active?`В расчёте свой план · ${active.rooms.length} пом. · ${f(active.area)} м². ${active.manualNetwork?`В схеме устройств — ${active.network.length}. Карта ручной сети доступна через «Сеть». Автоподбор рассчитывается отдельно.`:"Изменения применяются кнопкой «К расчёту»."}`:"Откройте черновик или добавьте первую комнату на пустое поле. До применения работает план калькулятора."};
+ host.querySelector("p").textContent=active?`В расчёте свой план · ${active.rooms.length} пом. · ${f(active.area)} м². ${active.manualNetwork?`В схеме устройств — ${active.network.length}. Карта ручной сети доступна через «Сеть». Автоподбор рассчитывается отдельно.`:"Изменения применяются кнопкой «К расчёту»."}`:"Откройте черновик или добавьте первую комнату на пустое поле. До применения работает план калькулятора.";
+ if(active&&JSON.stringify(active.draft)!==JSON.stringify(s))
+  host.querySelector("p").textContent="Черновик изменён. Расчёт использует прежний план. Чтобы обновить его, откройте редактор и нажмите «К расчёту».";
+ };
  const legacy=old(host.querySelector(".rs-legacy"),{...opts,onChange:()=>{if(!active)opts.onChange()}});
  const fields=["area","rooms","cls"];
  reset.onclick=()=>{
@@ -83,7 +87,9 @@ L.mount=function(host,opts){
  ${F?.palette()||""}
  <label><input type="checkbox" data-layer="objects" checked> Мебель и техника</label>
  <label><input type="checkbox" data-layer="sockets" checked> Розетки</label>
- <p>Выберите метку RJ-45 и нажмите «Подключить к сети».</p></details>${btn("defaults","Стены квартиры","pen")}<h3>Добавить комнату</h3>${palette}<hr>${btn("demo","Открыть пример","logo")}</div>
+ <p>Выберите метку RJ-45 и нажмите «Подключить к сети».</p></details>${btn("defaults","Стены квартиры","pen")}
+ <label class="rs-follow"><input type="checkbox" data-follow checked> Переносить замеры и повороты кабеля с комнатой</label>
+ <small>Точки на общей стене остаются на месте.</small><h3>Добавить комнату</h3>${palette}<hr>${btn("demo","Открыть пример","logo")}</div>
  <div class="rs-net-panel"><h3>Устройства</h3>${["router","switch","ap","jack","pc","tv"].map(k=>btn(k,networkTools[k])).join("")}
  <hr>${btn("measure","Замеры","coverage")+btn("recommend","Где поставить Wi-Fi","coverage")+btn("coverage","Покрытие","coverage")}<p>Выберите устройство и нажмите на план. Потяните за значок, чтобы переместить его.</p>
  <p>«Проверка» оставит на карте только узлы с кабелем до ввода, доступными портами и подтверждённым питанием. Без проверки видны все узлы.</p>
@@ -152,8 +158,18 @@ L.mount=function(host,opts){
   $('[data-a="use"] span').textContent="Открыть "+chosen;
  }
  function section(enabled){net=enabled;device="";coverage=false;pick();refresh()}
+ function replaceOK(){
+  if(!s.rooms.length&&!s.trace&&!s.samples?.length)return true;
+  return !root.confirm||root.confirm("Заменить текущий черновик? Чтобы сохранить отдельную копию, нажмите «Отмена» и «Скачать JSON». После перезагрузки история отмены будет недоступна.");
+ }
  function loadPlan(q){
-  net=coverage=false;device="";pick();commit(q,true);tell("Предыдущий план и сеть можно вернуть стрелкой отмены.");
+  if(!replaceOK())return false;
+  const next=M.validate(q);
+  // Старый план можно открыть для исправления, даже если в нём уже есть конфликт.
+  let message="Предыдущий план и сеть можно вернуть стрелкой отмены.";
+  try{M.checkDoors([],next.rooms);F?.checkWalls([],next.rooms)}
+  catch(e){message="План открыт. "+e.message}
+  net=coverage=false;device="";pick();remember(next,true);tell(message);return true;
  }
  const room=()=>s.rooms.find(r=>r.id===sel),op=()=>s.openings.find(o=>o.key===opening);
  function tell(t){clearTimeout(timer);msg.textContent=t;timer=setTimeout(()=>msg.textContent="",4500)}
@@ -196,6 +212,8 @@ L.mount=function(host,opts){
    if(!r)throw Error("Проведите участок внутри комнаты. На общей стене поставьте точку.");
    (r.lines??=[]).push({p:p.map((v,j)=>v-(j%2?r.y:r.x)),style:ink});
   }
+  M.checkDoors(s.rooms,n.rooms);
+  F?.checkWalls(s.rooms,n.rooms);
   return M.validate(n);
  }
  function mark(p){
@@ -247,7 +265,8 @@ L.mount=function(host,opts){
    if(a==="angle"){free=!free;hover=null;refresh();return true}
    if(a==="prev"||a==="undo"){pen.pop();hover=null;refresh();return true}
    if(a==="cancelwall"||a==="close"){pick();refresh();return true}
-   if(a==="endwall"||a==="apply"){
+   if(a==="apply")throw Error("Завершите стену кнопкой «Готово».");
+   if(a==="endwall"){
     if(pen.length<2)throw Error("Укажите начало и конец стены.");
     const n=drawn(pen),count=M.roomsOf(n.rooms).length-M.roomsOf(s.rooms).length;
     const r=owner(n,[...pen.at(-2),...pen.at(-1)]);
@@ -455,6 +474,7 @@ L.mount=function(host,opts){
  const options=(items,v,name)=>items.map(t=>`<option value="${t}" ${t===v?"selected":""}>${esc(name(t))}</option>`).join("");
  const num=(key,n,t)=>`<label>${t}, см<input data-field="${key}" type="number" step="1" value="${n}"></label>`;
  function syncTools(){
+ $('[data-a="apply"]').disabled=!!(pen||routing);
  d.classList.toggle("rs-network",net);d.classList.toggle("rs-routing",!!routing);
  if(routing){
   $(".rs-guide").textContent="Отмечайте повороты от источника к устройству. Последний отрезок до него добавится сам.";
@@ -471,7 +491,7 @@ L.mount=function(host,opts){
  const r=room(),o=op();
  if(!M.walls(s.rooms).some(z=>z.key===wall))wall="";
  const close=btn("none","Снять выделение","close","",true);
- const split=t=>btn(t,t==="x"?"Вдоль":"Поперёк");
+ const split=t=>btn(t,t==="x"?"Вертикально":"Горизонтально");
  const scrollKey=net?"network-"+device:"room-"+sel+"-"+opening;
  const scroll=ins.dataset.scrollKey===scrollKey?ins.scrollLeft:0;
  ins.dataset.scrollKey=scrollKey;
@@ -481,7 +501,9 @@ L.mount=function(host,opts){
  r?`<h3>${f(r.w*r.h/10000)} м² ${close}</h3><label>Название<input data-field="name" maxlength="40" value="${esc(r.name)}"></label><label>Назначение<select data-field="type">${options(Object.keys(M.types),r.type,k=>M.types[k][0])}</select></label>
  <div class="rs-row">${num("w",r.w,"Ширина")+num("h",r.h,"Глубина")}</div>
  ${wall?`<label>Общая стена<select data-field="mat">${options(["W1","W2","W3","W6","W7a","W7b","O"],s.materials[wall]||"W2",wname)}</select></label>`:""}
- <div class="rs-cut"><small>Разделить комнату</small><div class="rs-row">${split("x")+split("y")}</div></div>
+ ${r.lines?.length?"<p>Для нового разделения используйте карандаш.</p>":`<div class="rs-cut"><small>Разделить комнату</small>
+ <label>Отступ слева или сверху, см<input type="number" step="1" min="60" data-distance placeholder="Авто · ближе к центру"></label>
+ <small>Пустое поле — автоматический выбор. С каждой стороны нужно 60 см.</small><div class="rs-row">${split("x")+split("y")}</div></div>`}
  ${btn("copy","Дублировать")+btn("del","Удалить","del","rs-red")}`:
  `<h3>Ваш план</h3><p>${s.rooms.length? "Выберите комнату для редактирования. Потяните за фон, чтобы сдвинуть план.":"Добавьте комнату или нарисуйте прямоугольник на сетке."}</p>${s.rooms.map(a=>`<button type="button" data-pick="${a.id}">${esc(a.name)} <small>${f(a.w*a.h/10000)} м²</small></button>`).join("")}`;
  const segment=selected(),zone=chosenZone!=null&&r&&M.zones(r)[chosenZone];
@@ -536,23 +558,62 @@ L.mount=function(host,opts){
  function commit(next,center=false,clean=false){
  let removed=0;msg.textContent="";
  if(clean){
- for(const r of next.rooms){
-  const old=s.rooms.find(q=>q.id===r.id);if(!old||!r.lines)continue;
-  if(old.w!==r.w||old.h!==r.h){
-   for(const l of r.lines)l.p=l.p.map((v,j)=>j%2?Math.round(v*r.h/old.h):Math.round(v*r.w/old.w));
-   for(const z of r.labels||[]){z.x*=r.w/old.w;z.y*=r.h/old.h}
-  }
- }
- if(N)next.network=N.reflow(s,next);
+ M.reshape(s,next);
+ if(follow&&s.samples)next.samples=s.samples.map(p=>M.followPoint(s,next,p));
+ if(N)next.network=N.reflow(s,next,follow);
  removed=M.restoreOpenings(s,next);
  const ids=new Set(M.walls(next.rooms).map(z=>z.key));
  for(const k of Object.keys(next.materials))if(!ids.has(k))delete next.materials[k];
  }
  const lost=clean?(s.network?.length||0)-(next.network?.length||0):0;
  next=M.validate(next);
+ M.checkDoors(s.rooms,next.rooms);
+ F?.checkWalls(s.rooms,next.rooms);
+ const merged=s.rooms.filter(r=>r.labels?.length&&r.lines?.length).filter(r=>{
+  const q=next.rooms.find(t=>t.id===r.id);
+  return q&&M.zones(q).length<M.zones(r).length;
+ });
+ if(clean||net||merged.length){
+  const retained=new Map(next.network.map(d=>[d.id,d]));
+  const routes=(s.network||[]).filter(d=>Array.isArray(d.route)&&!Array.isArray(retained.get(d.id)?.route)
+   &&(clean||!retained.has(d.id)||retained.get(d.id).uplink!==d.uplink)).length;
+  const warnings=[];
+  if(merged.length)warnings.push("После объединения могут исчезнуть подписи помещений: "+merged.map(r=>r.name).join(", ")+".");
+  if(removed||lost||routes)warnings.push(`Будут удалены проёмы (${removed}), устройства (${lost}) и ручные трассы (${routes}).`);
+  if(clean){
+   const keep=new Set(next.rooms.map(r=>r.id));
+   const deleted=s.rooms.filter(r=>!keep.has(r.id));
+   const count=k=>deleted.reduce((n,r)=>n+(r[k]?.length||0),0);
+   if(count("items")||count("lines"))warnings.push(`В удаляемых комнатах предметов и розеток — ${count("items")}, участков перегородок — ${count("lines")}.`);
+   const oldWalls=M.walls(s.rooms),newWalls=M.walls(next.rooms);
+   if(next.rooms.length<=s.rooms.length||M.sum(next.rooms)>M.sum(s.rooms)){
+    const affected=oldWalls.filter(w=>{
+     const k=M.wallId(w);
+     if(!s.overrides?.[k]&&!s.materials[w.key])return false;
+     const other=newWalls.find(v=>M.wallId(v)===k);
+     return !other||other.b-other.a<w.b-w.a;
+    });
+    if(affected.length)warnings.push(`Изменятся или исчезнут настроенные стены — ${affected.length}. Проверьте материалы и несущие участки.`);
+   }
+   const outside=(next.samples||[]).filter((p,i)=>N.insidePlan(s.rooms,s.samples[i],s.samples[i])&&!N.insidePlan(next.rooms,p,p));
+   if(outside.length)warnings.push(`За пределами плана останутся замеры — ${outside.length}. Данные сохранятся.`);
+   const oldRoutes=new Set(N.outside(s).map(d=>d.id));
+   const crossings=N.outside(next).filter(d=>!oldRoutes.has(d.id));
+   if(crossings.length)warnings.push(`За контур выйдут трассы — ${crossings.length}. Проверьте повороты кабеля.`);
+  }
+  if(clean||next.network.length<(s.network?.length||0)){
+   const changed=(s.network||[]).filter(d=>retained.has(d.id)&&retained.get(d.id).uplink!==d.uplink);
+   if(changed.length)warnings.push("Изменятся подключения: "+changed.map(d=>d.name).join(", ")+".");
+  }
+  if(warnings.length&&root.confirm&&!root.confirm(warnings.join("\n")+"\nПродолжить?"))
+   throw Error("Изменение отменено. План не изменён.");
+ }
+ remember(next,center);
+ if(removed||lost)tell(`Убрано проёмов — ${removed}, устройств — ${lost}. Вернуть можно через отмену.`);
+ }
+ function remember(next,center){
  undo.push(s);if(undo.length>80)undo.shift();redo=[];s=next;
  mode="select";persist();refresh(center);
- if(removed||lost)tell(`Убрано проёмов — ${removed}, устройств — ${lost}. Вернуть можно через отмену.`);
  }
  function history(back){pick();const a=back?undo:redo;if(!a.length)return;(back?redo:undo).push(s);s=a.pop();device="";if(!s.rooms.length)net=coverage=false;sel=opening=0;mode="select";wall="";persist();refresh(true)}
  function safe(fn){try{fn()}catch(e){refresh();tell(e.message)}}
@@ -718,6 +779,7 @@ L.mount=function(host,opts){
  if(a==="trace"){
   $(".rs-types").classList.remove("rs-show");
   root.PlanTrace.open(s,(trace,move,reset)=>{
+   if(reset&&!replaceOK())return;
    const next={...(reset?M.empty():s),trace};pick();commit(next,true);
    if(move){mode="shiftTrace";refresh()}
    else if(trace&&!trace.hidden&&!s.rooms.length){mode="draw";refresh()}
@@ -759,8 +821,12 @@ L.mount=function(host,opts){
  if(o)n.openings=n.openings.filter(v=>v.key!==o.key);else n.rooms=n.rooms.filter(v=>v.id!==r.id);
  pick();commit(n,true,true);
  }
- if((a==="x"||a==="y")&&r){const state=M.divide(s,sel,a);
- pick(state.rooms.at(-1).id);commit(state,false,true);tell("Потяните за новую стену для изменения размеров.")}
+ if((a==="x"||a==="y")&&r){const input=ins.querySelector("[data-distance]");
+ if(input?.validity?.badInput)throw Error("Проверьте отступ в сантиметрах.");
+ const state=M.divide(s,sel,a,input?.value?Number(input.value):null);
+ const second=state.rooms.at(-1),len=a==="x"?"w":"h";
+ pick(second.id);commit(state,false,true);
+ tell(`Разделено на ${r[len]-second[len]} и ${second[len]} см. Потяните стену, чтобы изменить размеры.`)}
  if(a==="save"){
  const link=document.createElement("a");link.download="plan-rooms.json";
  link.href=URL.createObjectURL(new Blob([JSON.stringify({room_studio:1,...s},null,2)],{type:"application/json"}));
@@ -768,8 +834,9 @@ L.mount=function(host,opts){
  }
  if(a==="load")file.click();
  if(a==="apply"){
+ M.checkDoors([],s.rooms);F?.checkWalls([],s.rooms);
  const plan=M.toPlan(s,opts);
- if(plan.manualNetwork)plan.issues=s.connectedOnly?N.audit(s.network).issues:N.warnings(s);
+ if(plan.manualNetwork)plan.issues=N.issues(s);
  if(!active)previous=Object.fromEntries(fields.map(k=>[k,field(k).value]));
  for(const name of fields)field(name).disabled=true;
  field("area").value=String(+plan.area.toFixed(1));field("cls").value=plan.cls;
@@ -781,7 +848,7 @@ L.mount=function(host,opts){
  file.onchange=async()=>{const f=file.files[0];file.value="";if(!f)return;
  try{if(f.size>2e6)throw Error("Файл больше 2 МБ.");
  const raw=JSON.parse(await f.text());if(raw.room_studio!==1)throw Error("Нужен JSON этого редактора. Старые файлы открываются в прежнем.");
- const q=M.validate(raw);loadPlan(q);if(q.network?.length)section(true)}catch(e){tell(e.message)}};
+ const q=M.validate(raw);if(loadPlan(q)&&q.network?.length)section(true)}catch(e){tell(e.message)}};
  d.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||drag)return;
  safe(()=>{if(b.dataset.reading!==undefined){
   const i=+b.dataset.reading,r=s.samples[i];popup.close();editReading(r.x,r.y,i);return;
@@ -798,6 +865,7 @@ L.mount=function(host,opts){
  else if(b.dataset.devicePick){device=b.dataset.devicePick;mode="select";refresh()}
  else if(b.dataset.add&&!pen)add(b.dataset.add);else if(b.dataset.pick){pick(+b.dataset.pick);refresh(true)}else act(b.dataset.a)})});
  $(".rs-room-panel").addEventListener("change",e=>{
+  if(e.target.dataset.follow!==undefined){follow=e.target.checked;return}
   if(!e.target.dataset.layer)return;
   if(e.target.dataset.layer==="sockets")showSockets=e.target.checked;else showObjects=e.target.checked;
   object=null;placing="";if(mode==="place")mode="select";refresh();
@@ -809,6 +877,8 @@ L.mount=function(host,opts){
  }
 });
  ins.addEventListener("change",e=>safe(()=>{
+ // Временные значения считываются по кнопке. Не перерисовываем панель при blur.
+ if(["length","direction","shift","offset","distance"].some(k=>Object.hasOwn(e.target.dataset,k)))return;
  const a=e.target.dataset.field,v=e.target.value,n=M.copy(s),r=n.rooms.find(t=>t.id===sel);
  if(object&&(a==="objW"||a==="objH")){
   const t=n.rooms.find(t=>t.id===object.id),item=t.items[object.i];
@@ -832,7 +902,7 @@ L.mount=function(host,opts){
   const val=["cost","radio"].includes(key)?(v===""?null:Number(v)):key==="powered"?v==="1":key==="uplink"?v||null:["ports","poe"].includes(key)?Number(v):v;
   n.network=N.update(s,device,{[key]:val});commit(n);return;
  }
- if(e.target.hasAttribute("data-offset"))return;
+
  if(["material","thickness","bearing"].includes(a)){
   const st={...((pen&&ink)||selected()?.st||s.profile||M.standard)};
   if(a==="material")st.mat=v;
@@ -932,14 +1002,8 @@ L.mount=function(host,opts){
  paper.setPointerCapture(e.pointerId);render();
  }));
  function shiftWall(q,dx,dy){
-  const {r,l}=selected(q),[x,y,u,v]=l.p;
-  let sx=x===u?dx:0,sy=y===v?dy:0;
-  if(x!==u&&y!==v){sx=dx;sy=dy}
-  for(const a of r.lines)for(const j of [0,2]){
-   if((a.p[j]===x&&a.p[j+1]===y)||(a.p[j]===u&&a.p[j+1]===v)){
-    a.p[j]+=sx;a.p[j+1]+=sy;
-   }
-  }
+  const {r,l}=selected(q);
+  M.shiftPartition(r,l,dx,dy);
  }
  function motion(e){
  if(pen&&!drag&&pen.length&&e.pointerType!=="touch"){hover=snapPoint(coord(e),pen.at(-1));render();return}
@@ -963,8 +1027,8 @@ L.mount=function(host,opts){
   t.next=q;render(q);return;
  }
  if(t.kind==="partition"){
-  shiftWall(q,round(dx/view.k),round(dy/view.k));
-  try{t.next=M.validate(q);t.bad=false;render(t.next)}
+  try{shiftWall(q,round(dx/view.k),round(dy/view.k));
+   M.checkDoors(s.rooms,q.rooms);F?.checkWalls(s.rooms,q.rooms);t.next=M.validate(q);t.bad=false;render(t.next)}
   catch{t.bad=true;t.next=null}
   return;
  }
@@ -987,13 +1051,13 @@ L.mount=function(host,opts){
  if(t.kind==="move"){
  const a={...r,x:r.x+round(dx/view.k),y:r.y+round(dy/view.k)};
  const dest=s.rooms.find(b=>b.id!==sel&&Math.abs(p.x-b.x-b.w/2)<b.w*.23&&Math.abs(p.y-b.y-b.h/2)<b.h*.23);
- if(dest&&!e.altKey){
+ if(dest&&e.shiftKey&&!e.altKey&&!dest.lines?.length&&!r.lines?.length){
  const b=q.rooms.find(c=>c.id===dest.id);
  [b.name,r.name]=[r.name,b.name];[b.type,r.type]=[r.type,b.type];
  t.swap=b.id;sel=b.id;render(q);sel=r.id;t.next=q;t.bad=false;
- $(".rs-guide").textContent="Отпустите, чтобы поменять комнаты местами";return;
+ $(".rs-guide").textContent="Обменять только названия и назначение. Мебель останется на месте.";return;
  }
- t.swap=0;$(".rs-guide").textContent="Подведите к стене или в центр другой комнаты";
+ t.swap=0;$(".rs-guide").textContent="Подведите к стене · Shift над центром комнаты меняет названия и назначение";
  Object.assign(r,e.altKey?a:M.magnet(s.rooms,a,Math.min(35,14/view.k)));
  }else if(t.kind==="resize"){
  const z=t.z,side=sel===z.r.id?z.side:({e:"w",w:"e",n:"s",s:"n"})[z.side];
@@ -1060,6 +1124,7 @@ L.mount=function(host,opts){
  paper.addEventListener("pointercancel",cancel);
  paper.addEventListener("lostpointercapture",()=>{if(drag)cancel()});
  paper.addEventListener("wheel",e=>{e.preventDefault();if(!drag)zoom(e.deltaY<0?1.12:1/1.12,coord(e))},{passive:false});
+ d.addEventListener("close",note);
  d.addEventListener("cancel",e=>{if(gallery.open)return;if(routing){e.preventDefault();routing=null;cancel();return}if(drag||mode!=="select"||$(".rs-types").classList.contains("rs-show")){e.preventDefault();pick();cancel()}});
  d.addEventListener("keydown",e=>{
  if(popup.open)return;
@@ -1084,19 +1149,19 @@ L.mount=function(host,opts){
   const old=data.legacy?L.validatePlan(data.legacy):null;
   if(old&&data.applied)throw Error("В проекте выбран лишний план.");
   const applied=data.applied?M.toPlan(M.validate(data.applied),opts):null;
-  if(applied?.manualNetwork)applied.issues=applied.connectedOnly?N.audit(applied.network).issues:N.warnings(applied.draft);
+  if(applied?.manualNetwork)applied.issues=N.issues(applied.draft);
   return ()=>{
     legacy.restore(old);
-    active=applied;previous=Object.fromEntries(fields.map(k=>[k,""]));
+    active=applied;previous=Object.fromEntries(fields.map(k=>[k,typeof data.previous?.[k]==="string"?data.previous[k]:field(k).value]));
     for(const k of fields)field(k).disabled=!!active;
     if(active){
       field("area").value=String(+active.area.toFixed(1));field("cls").value=active.cls;
-      field("rooms").value=String(Math.min(active.roomCount,5));
+      field("rooms").value=String(active.rooms.length===1?0:Math.min(active.roomCount,5));
     }
     s=draft;undo=[];redo=[];device="";net=coverage=false;routing=null;pick();note();persist();
   };
  }
- return {project:()=>({draft:s,applied:active?.draft||null,legacy:active?null:legacy.value()}),prepareProject,
+ return {project:()=>({draft:s,previous:active?previous:null,applied:active?.draft||null,legacy:active?null:legacy.value()}),prepareProject,
  value:()=>active||legacy.value(),errors:()=>active?[]:legacy.errors(),ran:()=>{if(!active)legacy.ran()}};
 };
 })(globalThis);

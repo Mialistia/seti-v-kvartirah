@@ -94,9 +94,78 @@ function resize(rs,id,side,delta,linked=true){
  const moved=new Set([r]);
  if(linked)for(const a of moved)for(const b of rs)if(a!==b&&touch(a,b,axis)>0&&(b[axis]===line||b[axis]+b[len]===line))moved.add(b);
  return rs.map(a=>{
-   if(!moved.has(a))return a;
-   return a[axis]===line?{...a,[axis]:line+delta,[len]:a[len]-delta}:{...a,[len]:a[len]+delta};
+   const next=copy(a);
+   if(!moved.has(a))return next;
+   if(a[axis]===line){next[axis]+=delta;next[len]-=delta}
+   else next[len]+=delta;
+   return next;
  });
+}
+// Работаем с независимым снимком, чтобы отклонённое изменение не портило историю.
+function reshape(before,after){
+ for(const r of after.rooms){
+  const old=before.rooms.find(q=>q.id===r.id);
+  if(!old||!r.lines?.length||(old.w===r.w&&old.h===r.h))continue;
+  for(const l of r.lines){
+   const [x,y,u,v]=l.p;
+   l.p=l.p.map((a,j)=>Math.round(a*(j%2?r.h/old.h:r.w/old.w)));
+   if(l.door!=null){
+    const len=Math.hypot(l.p[2]-l.p[0],l.p[3]-l.p[1]);
+    if(len<90)throw Error("Для двери в перегородке нужно не менее 90 см.");
+    l.door=clamp(Math.round(l.door*len/Math.hypot(u-x,v-y)),45,len-45);
+   }
+  }
+  for(const z of r.labels||[]){z.x*=r.w/old.w;z.y*=r.h/old.h}
+ }
+}
+// У общей границы нет единственного владельца. Точки на ней остаются на плане.
+function followPoint(before,after,p){
+ const owners=before.rooms.filter(r=>p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h);
+ if(owners.length!==1)return p;
+ const a=owners[0],b=after.rooms.find(r=>r.id===a.id);
+ if(!b||a.w!==b.w||a.h!==b.h)return p;
+ return {...p,x:p.x+(b.x-a.x),y:p.y+(b.y-a.y)};
+}
+function shiftPartition(r,line,dx,dy){
+ const [x,y,u,v]=line.p;
+ const sx=y===v?0:dx,sy=x===u?0:dy;
+ const changes=[];
+ for(const a of r.lines){
+  const p=a.p.slice();
+  for(const j of [0,2]){
+   const X=p[j],Y=p[j+1];
+   // Включая конец другой перегородки в середине перемещаемой стены.
+   if((X-x)*(v-y)===(Y-y)*(u-x)&&(X-x)*(X-u)+(Y-y)*(Y-v)<=0){
+    p[j]+=sx;p[j+1]+=sy;
+   }
+  }
+  if((p[2]-p[0])*(a.p[2]-a.p[0])+(p[3]-p[1])*(a.p[3]-a.p[1])<=0)
+   throw Error("Сдвиг разрушит стык перегородок. Уменьшите расстояние.");
+  changes.push(p);
+ }
+ r.lines.forEach((a,i)=>{a.p=changes[i]});
+}
+function doorConflicts(rooms){
+ const bad=[];
+ for(const r of rooms)for(const l of r.lines||[]){
+  if(!l.door)continue;
+  const [x,y,u,v]=doorPoints(l),vertical=x===u;
+  for(const other of r.lines){
+   if(other===l)continue;
+   const [a,b,c,d]=other.p,delta=vertical?c-a:d-b;
+   if(!delta)continue;
+   const t=(vertical?x-a:y-b)/delta;
+   if(t<0||t>1)continue;
+   const q=vertical?b+t*(d-b):a+t*(c-a);
+   if(q>Math.min(vertical?y:x,vertical?v:u)&&q<Math.max(vertical?y:x,vertical?v:u))
+    bad.push(JSON.stringify([r.id,l.p,l.door,other.p]));
+  }
+ }
+ return bad;
+}
+function checkDoors(before,after){
+ const old=new Set(doorConflicts(before));
+ if(doorConflicts(after).some(k=>!old.has(k)))throw Error("Перегородка пересекает дверь. Сдвиньте дверь или конец стены.");
 }
 const edge=(r,side)=>{
  const v="ew".includes(side);
@@ -174,7 +243,11 @@ function restoreOpenings(before,after){
  return all.length-after.openings.length;
 }
 function split(s,id,axis,offset){
+ if(!["x","y"].includes(axis)||!Number.isInteger(offset))throw Error("Укажите целое число сантиметров.");
+ const oldWalls=s.overrides?walls(copy(s.rooms)):[];
+
  const r=s.rooms.find(q=>q.id===id),len=axis==="x"?"w":"h";
+ if(r.lines?.length)throw Error("Для следующего разреза используйте карандаш.");
  if(offset<60||r[len]-offset<60)throw Error("По обе стороны нужно оставить хотя бы 60 см.");
  const n={...r,id:1+Math.max(...s.rooms.map(a=>a.id)),name:nameFor(s.rooms,r.name),[axis]:r[axis]+offset,[len]:r[len]-offset};
  if(r.items)root.Furnish.split(r,n,axis,offset);
@@ -191,11 +264,39 @@ function split(s,id,axis,offset){
   if(old)s.materials[w.key]=old;
  }
  if(!openingsValid(s))throw Error("Перегородка пересекает проём. Сдвиньте линию.");
+ // Унаследовать участки по координатам, включая общую стену с соседней комнатой.
+ if(s.overrides){
+  const next={};
+  for(const w of segs){
+   const old=oldWalls.find(a=>a.v===w.v&&a.c===w.c&&a.a<=w.a&&a.b>=w.b&&!!a.n===!!w.n);
+   if(!old)continue;
+   const parts=s.overrides[wallId(old)];
+   if(!parts)continue;
+   let start=old.a;
+   const out=[];
+   for(const part of parts){
+    const end=Math.min(old.b,old.a+part.end);
+    if(start<w.b&&end>w.a)out.push({end:Math.min(end,w.b)-w.a,style:part.style});
+    start=end;
+   }
+   if(out.length)next[wallId(w)]=out;
+  }
+  s.overrides=next;
+ }
 }
-// Разрез в центре или по ближайшей свободной линии около проёма.
-function divide(s,id,axis){
+// Ищем ближайший к центру разрез у края предмета или проёма.
+function divide(s,id,axis,exact){
  const r=s.rooms.find(b=>b.id===id);if(r.lines?.length)throw Error("Для следующего разреза используйте карандаш.");const len=axis==="x"?r.w:r.h;
+ if(exact!=null){
+  const n=copy(s);
+  split(n,id,axis,exact);
+  return n;
+ }
  const at=new Set([Math.round(len/2),60,len-60]);
+ for(const item of r.items||[]){
+  at.add(Math.floor(item[axis]));
+  at.add(Math.ceil(item[axis]+item[axis==="x"?"w":"h"]));
+ }
  const segments=walls(s.rooms);
  for(const o of s.openings){
   const z=locate(s,o,segments);
@@ -207,7 +308,7 @@ function divide(s,id,axis){
   const n=copy(s);
   try{split(n,id,axis,off);return n}catch{continue}
  }
- throw Error("Нет места для перегородки. Сдвиньте проём или увеличьте комнату.");
+ throw Error("Нет места для перегородки. Сдвиньте предмет или проём либо увеличьте комнату.");
 }
 // Перегородки задаются в сантиметрах относительно угла исходного помещения.
 const finishes={W1:"Железобетон",W1k:"Кирпич, массивная стена",W2:"Кирпич / газобетон",W3:"Гипсокартон",W6:"Металл",W7a:"Перегородка санузла",W7b:"Капитальная стена санузла"};
@@ -444,5 +545,5 @@ function toPlan(state,opts){
  plan.network=plan.manualNetwork?root.RoomNetwork.toPlan(clean):L.defaultNetwork(plan);
  return plan;
 }
-root.RoomModel={profile,doorPoints,zones,roomsOf,contains,standard,finishes,wallId,pieces,editPiece,entry,divide,restoreOpenings,types,empty,demo,room,limits,valid,connection,shared,place,magnet,resize,copy,clamp,edge,walls,locate,openingAt,openingsValid,split,validate,sum,nameFor,toPlan};
+root.RoomModel={shiftPartition,reshape,checkDoors,followPoint,profile,doorPoints,zones,roomsOf,contains,standard,finishes,wallId,pieces,editPiece,entry,divide,restoreOpenings,types,empty,demo,room,limits,valid,connection,shared,place,magnet,resize,copy,clamp,edge,walls,locate,openingAt,openingsValid,split,validate,sum,nameFor,toPlan};
 })(globalThis);
