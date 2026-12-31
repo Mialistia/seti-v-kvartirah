@@ -164,7 +164,12 @@ L.mount=function(host,opts){
  }
  function loadPlan(q){
   if(!replaceOK())return false;
-  net=coverage=false;device="";pick();commit(q,true);tell("Предыдущий план и сеть можно вернуть стрелкой отмены.");return true;
+  const next=M.validate(q);
+  // Старый план можно открыть для исправления, даже если в нём уже есть конфликт.
+  let message="Предыдущий план и сеть можно вернуть стрелкой отмены.";
+  try{M.checkDoors([],next.rooms);F?.checkWalls([],next.rooms)}
+  catch(e){message="План открыт. "+e.message}
+  net=coverage=false;device="";pick();remember(next,true);tell(message);return true;
  }
  const room=()=>s.rooms.find(r=>r.id===sel),op=()=>s.openings.find(o=>o.key===opening);
  function tell(t){clearTimeout(timer);msg.textContent=t;timer=setTimeout(()=>msg.textContent="",4500)}
@@ -603,9 +608,12 @@ L.mount=function(host,opts){
   if(warnings.length&&root.confirm&&!root.confirm(warnings.join("\n")+"\nПродолжить?"))
    throw Error("Изменение отменено. План не изменён.");
  }
+ remember(next,center);
+ if(removed||lost)tell(`Убрано проёмов — ${removed}, устройств — ${lost}. Вернуть можно через отмену.`);
+ }
+ function remember(next,center){
  undo.push(s);if(undo.length>80)undo.shift();redo=[];s=next;
  mode="select";persist();refresh(center);
- if(removed||lost)tell(`Убрано проёмов — ${removed}, устройств — ${lost}. Вернуть можно через отмену.`);
  }
  function history(back){pick();const a=back?undo:redo;if(!a.length)return;(back?redo:undo).push(s);s=a.pop();device="";if(!s.rooms.length)net=coverage=false;sel=opening=0;mode="select";wall="";persist();refresh(true)}
  function safe(fn){try{fn()}catch(e){refresh();tell(e.message)}}
@@ -826,6 +834,7 @@ L.mount=function(host,opts){
  }
  if(a==="load")file.click();
  if(a==="apply"){
+ M.checkDoors([],s.rooms);F?.checkWalls([],s.rooms);
  const plan=M.toPlan(s,opts);
  if(plan.manualNetwork)plan.issues=N.issues(s);
  if(!active)previous=Object.fromEntries(fields.map(k=>[k,field(k).value]));
