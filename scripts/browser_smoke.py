@@ -86,7 +86,7 @@ window.addEventListener("load", async () => {
   assert(pick('#nc-own').open && pick('[data-router-import]') && pick('[data-router-export="xml"]'),'models');
   pick('#nc-own').open=false;
   pick('[data-step="1"]').click();
-  pick('[data-blank]').click();
+  window.confirm=()=>true;pick('[data-blank]').click();window.confirm=ask;
   const studio = a => pick('.rs [data-a="'+a+'"]').click();
   assert(pick('.rs[open] .rs-paper').clientHeight>100,'studio');
   studio("trace");
@@ -115,8 +115,15 @@ window.addEventListener("load", async () => {
   studio("undo");
   document.body.dataset.stage="rooms";
   pick('.rs [data-add="living"]').click();
-  pick('.rs [data-add="bed"]').click();
   const rooms = () => document.querySelectorAll('.rs-paper [data-r]').length;
+  const distance=pick('.rs [data-distance]');
+  distance.value='185';distance.dispatchEvent(new Event('change',{bubbles:true}));
+  studio('x');
+  assert(rooms()===2 && pick('.rs [data-field=w]').value==='265','exact-split');
+  studio('undo');assert(rooms()===1,'split-undo');
+  window.confirm=()=>false;studio('blank');window.confirm=ask;
+  assert(rooms()===1,'cancel-replace');
+  pick('.rs [data-add="bed"]').click();
   assert(rooms()===2,'pair');
   studio('undo'); assert(rooms()===1,'undo');
   studio('redo'); assert(rooms()===2,'redo');
@@ -180,7 +187,7 @@ window.addEventListener("load", async () => {
   studio('undo');assert(!pick('[data-cut]'),'wallundo');
   studio('templates');
   assert(document.querySelectorAll('.rs-gallery[open] [data-template]').length===5,'templates');
-  pick('.rs [data-template="К3"]').click();studio('mirror');studio('use');
+  pick('.rs [data-template="К3"]').click();studio('mirror');window.confirm=()=>true;studio('use');window.confirm=ask;
   assert(rooms()===7,'templatecount');
   studio('net');
   for(const [kind,id] of [['router',1],['switch',2],['ap',3]]){

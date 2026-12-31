@@ -220,7 +220,7 @@
     }
   }
 
-  function reflow(before, after) {
+  function reflow(before, after, follow=false) {
     const previous = validate(before), oldRooms = byId(before.rooms), rooms = byId(after.rooms);
     const added = after.rooms.filter(r => !oldRooms.has(r.id));
     const b = root.RoomModel.limits(after.rooms);
@@ -230,6 +230,7 @@
       if (!kept) continue;
       const old = oldRooms.get(d.roomId), cut = splitOff(old, kept, added);
       const x = old.x + d.x, y = old.y + d.y;
+      if (follow && Array.isArray(d.route)) d.route=d.route.map(p=>root.RoomModel.followPoint(before,after,p));
       if (Array.isArray(d.route) && d.route.some(bend => !bendInside(b, bend))) d.route = null;
       if (cut && !inside(kept, x, y) && inside(cut, x, y)) {
         remaining.push({ ...d, roomId: cut.id, x: x - cut.x, y: y - cut.y });
@@ -240,6 +241,38 @@
     return validate({ ...after, network: reconnect(previous, remaining) });
   }
 
+  // Покрытие отрезка объединением комнат. Движение вдоль стены разрешено.
+  function insidePlan(rooms,p,q){
+    const intervals=[];
+    for(const r of rooms){
+      let lo=0,hi=1;
+      for(const [axis,len] of [["x","w"],["y","h"]]){
+        const d=q[axis]-p[axis],a=r[axis]-p[axis],b=a+r[len];
+        if(!d){if(a>0||b<0)hi=-1;continue}
+        lo=Math.max(lo,Math.min(a/d,b/d));
+        hi=Math.min(hi,Math.max(a/d,b/d));
+      }
+      if(lo<=hi)intervals.push([lo,hi]);
+    }
+    let end=0;
+    for(const [a,b] of intervals.sort((a,b)=>a[0]-b[0])){
+      if(a>end+1e-9)return false;
+      end=Math.max(end,b);
+      if(end>=1)return true;
+    }
+    return false;
+  }
+  function outside(s){
+    return (s.network||[]).filter(d=>{
+      const points=path(s,d);
+      return points.some((p,i)=>i&&!insidePlan(s.rooms,points[i-1],p));
+    });
+  }
+  function issues(s){
+    const list=s.connectedOnly?audit(s.network).issues:warnings(s);
+    for(const d of outside(s))list.push(`«${d.name}» — кабель выходит за контур квартиры. Проверьте повороты и длину.`);
+    return list;
+  }
   function warnings(s) {
     const network = validate(s), devices = byId(network), counts = new Map(), messages = [];
     for (const d of network) {
@@ -286,5 +319,5 @@
     }
     return out;
   }
-  root.RoomNetwork = { accepts,client,wired,audit, orthogonal, validate, add, move, update, remove, reflow, point, path, lengthM, toPlan, warnings };
+  root.RoomNetwork = { outside,issues,insidePlan,accepts,client,wired,audit, orthogonal, validate, add, move, update, remove, reflow, point, path, lengthM, toPlan, warnings };
 })(globalThis);

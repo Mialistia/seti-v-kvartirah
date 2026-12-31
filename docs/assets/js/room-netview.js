@@ -146,7 +146,7 @@
   }
 
   function warningList(s) {
-    const warnings = s.connectedOnly?root.RoomNetwork.audit(s.network).issues:root.RoomNetwork.warnings(s);
+    const warnings = root.RoomNetwork.issues(s);
     return warnings.length ? `<details class="rs-net-warnings"><summary>Предупреждения · ${warnings.length}</summary><ul>${warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></details>` : "";
   }
 

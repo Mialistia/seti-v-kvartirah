@@ -318,3 +318,15 @@ dialog.rs {padding:0;margin:0;border:0;position:fixed;inset:0;width:100%;height:
 
 .rs .rs-hud [data-a=lesson]{color:#075b50;background:#e5f5ee}
 @media(max-width:440px){.rs .rs-hud{gap:0;right:4px}.rs .rs-hud button{padding-inline:5px}}
+
+.rs .rs-follow{display:flex;align-items:flex-start;gap:6px;margin:12px 0 4px;line-height:1.35;font-size:13px}
+.rs .rs-follow input{flex:none;width:17px;height:17px;margin:0}
+.rs .rs-cut .rs-row{flex-wrap:wrap}
+.rs .rs-cut .rs-row button{flex:1 1 auto;font-size:12px}
+
+@media(max-width:740px){
+ .rs .rs-edit .rs-cut{display:flex;align-items:center;gap:8px;flex:none;padding:0}
+ .rs .rs-edit .rs-cut small{display:none}
+ .rs .rs-edit .rs-cut label{width:205px}
+ .rs .rs-edit .rs-cut .rs-row{flex-wrap:nowrap}
+}
