@@ -77,7 +77,7 @@ test("Смена источника сбрасывает его трассу и 
   assert.deepEqual(s.network[2].route, [{ x: 100, y: 100 }]);
 
   const [nextSwitch, nextAp] = N.reflow(s, { ...s, rooms: s.rooms.slice(1) });
-  assert.equal(nextSwitch.uplink, "entry");
+  assert.equal(nextSwitch.uplink, null, "потеря роутера не создаёт прямое подключение к провайдеру");
   assert.equal(nextSwitch.route, null);
   assert.deepEqual(nextAp.route, [{ x: 100, y: 100 }]);
 });

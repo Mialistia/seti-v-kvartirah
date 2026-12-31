@@ -108,6 +108,11 @@ test("Управление через события — создание, пе�
  click("undo");click(null,null,{devicePick:"D2"});
  const copy=JSON.stringify(saved);
  edit("uplink","D3");assert.equal(JSON.stringify(saved),copy);
+ let warning="";
+ ctx.confirm=message=>{warning=message;return false};
+ click(null,null,{devicePick:"D1"});click("del");
+ assert.match(warning,/трассы \(1\)/);assert.equal(JSON.stringify(saved),copy);
+ ctx.confirm=()=>true;
  click("coverage");assert.match(paper.innerHTML,/rs-net-heat/);
  const heat=paper.innerHTML.match(/rs-net-heat.*?<\/g>/)[0];
  move("[data-device]",{device:"D3"},35,-35,500,450);
@@ -123,7 +128,10 @@ test("Управление через события — создание, пе�
  assert.match(NetCalcUI.render(result),/Кабель по вашей трассе/);
  assert.match(NetCalcUI.render(result),/nc-result-devices/);
  assert(result.manualRadio.K>0);assert.match(NetCalcUI.render(result),/Шкаф 1/);
- host.querySelector("[data-blank]").onclick();click("undo");assert.equal(JSON.stringify(saved),copy);
+ host.querySelector("[data-blank]").onclick();d.events.close();
+ assert.match(host.querySelector("p").textContent,/Черновик изменён/);
+ click("undo");assert.equal(JSON.stringify(saved),copy);d.events.close();
+ assert.doesNotMatch(host.querySelector("p").textContent,/Черновик изменён/);
  click("rooms");click("net");assert.match(paper.innerHTML,/data-device="D3"/);
 });
 test("Варианты К1–К5 сохраняют классы и площади после экспорта и расчёта",()=>{

@@ -196,7 +196,7 @@
     return remaining.map(d => {
       let up = d.uplink;
       while (up !== null && up !== "entry" && !keep.has(up)) up = old.get(up).uplink;
-      if(up!==d.uplink&&wired(d))up=null;
+      if(up!==d.uplink&&(wired(d)||(up==="entry"&&d.type!=="router")))up=null;
       if (up !== d.uplink && Array.isArray(d.route)) return { ...d, uplink: up, route: null };
       return { ...d, uplink: up };
     });

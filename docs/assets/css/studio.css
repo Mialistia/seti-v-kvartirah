@@ -190,7 +190,10 @@ dialog.rs {padding:0;margin:0;border:0;position:fixed;inset:0;width:100%;height:
 .rs .rs-dock button[data-a=angle]{color:#075b4c;background:#d3f0e5;min-width:76px}
 .rs .rs-dock button[data-a=endwall]{background:#087461;color:white}
 .rs .rs-dock button[data-a=endwall]:disabled{opacity:.5}
-.rs .rs-room-dock{overflow-x:auto;max-width:98%}
+.rs .rs-room-dock{overflow-x:auto;max-width:98%;justify-content:flex-start;justify-content:safe center}
+@media(max-width:760px){
+ .rs .rs-dock button{flex:1 0 auto;min-width:48px;min-height:44px;padding-inline:5px}
+}
 .rs .rs-edit>button{margin:4px 0}
 .rs .rs-edit select{max-width:100%}
 .rs.rs-drawing .rs-guide {color:#065947;background:#ebfff8}

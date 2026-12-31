@@ -192,10 +192,14 @@ function split(s,id,axis,offset){
  }
  if(!openingsValid(s))throw Error("Перегородка пересекает проём. Сдвиньте линию.");
 }
-// Разрез в центре или по ближайшей свободной линии около проёма.
+// Ищем ближайший к центру разрез у края предмета или проёма.
 function divide(s,id,axis){
  const r=s.rooms.find(b=>b.id===id);if(r.lines?.length)throw Error("Для следующего разреза используйте карандаш.");const len=axis==="x"?r.w:r.h;
  const at=new Set([Math.round(len/2),60,len-60]);
+ for(const item of r.items||[]){
+  at.add(Math.floor(item[axis]));
+  at.add(Math.ceil(item[axis]+item[axis==="x"?"w":"h"]));
+ }
  const segments=walls(s.rooms);
  for(const o of s.openings){
   const z=locate(s,o,segments);
@@ -207,7 +211,7 @@ function divide(s,id,axis){
   const n=copy(s);
   try{split(n,id,axis,off);return n}catch{continue}
  }
- throw Error("Нет места для перегородки. Сдвиньте проём или увеличьте комнату.");
+ throw Error("Нет места для перегородки. Сдвиньте предмет или проём либо увеличьте комнату.");
 }
 // Перегородки задаются в сантиметрах относительно угла исходного помещения.
 const finishes={W1:"Железобетон",W1k:"Кирпич, массивная стена",W2:"Кирпич / газобетон",W3:"Гипсокартон",W6:"Металл",W7a:"Перегородка санузла",W7b:"Капитальная стена санузла"};
