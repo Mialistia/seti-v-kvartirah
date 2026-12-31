@@ -73,5 +73,30 @@ function layer(rooms,X,Y,k,selection,show=true,outlets=true){
 function palette(){
  return `<div class="rs-objects">${Object.entries(types).map(([t,[label]])=>`<button type="button" data-place="${t}">${label}</button>`).join("")}</div>`;
 }
-root.Furnish={types,socket,validate,add,rotate,put,split,layer,palette};
+// Пересечение оси перегородки с открытым прямоугольником. Касание края разрешено.
+function crosses([x,y,u,v],item){
+ let lo=0,hi=1;
+ for(const [a,d,min,size] of [[x,u-x,item.x,item.w],[y,v-y,item.y,item.h]]){
+  if(!d){if(a<=min||a>=min+size)return false;continue}
+  const t=(min-a)/d,b=(min+size-a)/d;
+  lo=Math.max(lo,Math.min(t,b));hi=Math.min(hi,Math.max(t,b));
+  if(lo>=hi)return false;
+ }
+ return true;
+}
+function checkWalls(before,after){
+ // Старые файлы с пересечениями можно открыть и исправить по частям.
+ const hits=r=>(r?.items||[]).flatMap(item=>(r.lines||[])
+  .filter(l=>crosses(l.p,item)).map(l=>JSON.stringify([item.type,item.x,item.y,item.w,item.h,l.p])));
+ for(const room of after){
+  if(!room.items?.length||!room.lines?.length)continue;
+  const old=hits(before.find(r=>r.id===room.id));
+  for(const key of hits(room)){
+   const index=old.indexOf(key);
+   if(index<0)throw Error("Перегородка пересекает предмет. Сдвиньте предмет или измените линию стены.");
+   old.splice(index,1);
+  }
+ }
+}
+root.Furnish={checkWalls,types,socket,validate,add,rotate,put,split,layer,palette};
 })(globalThis);

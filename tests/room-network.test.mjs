@@ -8,6 +8,13 @@ await import("../docs/assets/js/room-network.js");
 
 const M = globalThis.RoomModel, N = globalThis.RoomNetwork, L = globalThis.NetLayout;
 const rect = (id, x, y, w = 300, h = 300) => M.room("living", id, x, y, w, h);
+test("После удаления роутера коммутатор не становится вводом провайдера",()=>{
+ const s=state(),r=add(s,"router",-300,-120);
+ add(s,"switch",25,-100);add(s,"ap",-100,0);
+ s.network[1].route=[];
+ const [sw,ap]=N.remove(s,r.id);
+ assert.equal(sw.uplink,null);assert.equal(sw.route,null);assert.equal(ap.uplink,sw.id);
+});
 const state = () => ({ ...M.empty(), rooms: [rect(1, -320, -210), rect(2, -20, -210)] });
 const add = (s, type, x, y) => { s.network = N.add(s, type, x, y); return s.network.at(-1); };
 
